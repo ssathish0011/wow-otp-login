@@ -58,11 +58,16 @@ export const MediaStep = React.memo(function MediaStep({
         mediaTypes: ["images"],
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.8,
+        quality: 0.5,
+        base64: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        onChangeField("logoUri", result.assets[0].uri);
+        const asset = result.assets[0];
+        const imageData = asset.base64
+          ? `data:${asset.mimeType || "image/jpeg"};base64,${asset.base64}`
+          : asset.uri;
+        onChangeField("logoUri", imageData);
       }
     } catch {
       Alert.alert("Error", "Could not pick image. Please try again.");
@@ -77,8 +82,8 @@ export const MediaStep = React.memo(function MediaStep({
 
   const handlePickPhotos = async () => {
     const currentCount = formData.photos.length;
-    if (currentCount >= 10) {
-      Alert.alert("Maximum Limit", "You can upload up to 10 photos.");
+    if (currentCount >= 3) {
+      Alert.alert("Maximum Limit", "You can upload 3 images (1 Main + 2 Sub images).");
       return;
     }
 
@@ -87,17 +92,22 @@ export const MediaStep = React.memo(function MediaStep({
 
     try {
       setLoadingPhotos(true);
-      const remainingSlots = 10 - currentCount;
+      const remainingSlots = 3 - currentCount;
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsMultipleSelection: true,
         selectionLimit: remainingSlots,
-        quality: 0.8,
+        quality: 0.5,
+        base64: true,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        const newUris = result.assets.map((asset) => asset.uri);
-        const merged = [...formData.photos, ...newUris].slice(0, 10);
+        const newUris = result.assets.map((asset) =>
+          asset.base64
+            ? `data:${asset.mimeType || "image/jpeg"};base64,${asset.base64}`
+            : asset.uri
+        );
+        const merged = [...formData.photos, ...newUris].slice(0, 3);
         onChangeField("photos", merged);
       }
     } catch {
@@ -199,7 +209,7 @@ export const MediaStep = React.memo(function MediaStep({
         </View>
       )}
 
-      {/* Business Photos Gallery */}
+      {/* Business Photos Gallery (3 Images: 1 Main + 2 Sub) */}
       <View
         style={[
           styles.sectionHeader,
@@ -208,26 +218,26 @@ export const MediaStep = React.memo(function MediaStep({
       >
         <View style={styles.photosTitleRow}>
           <Text style={styles.sectionTitle}>
-            Business Photos <Text style={styles.required}>*</Text>
+            Business Images <Text style={styles.required}>*</Text>
           </Text>
           <View
             style={[
               styles.countPill,
-              formData.photos.length >= 3 && styles.countPillActive,
+              formData.photos.length === 3 && styles.countPillActive,
             ]}
           >
             <Text
               style={[
                 styles.countPillText,
-                formData.photos.length >= 3 && styles.countPillTextActive,
+                formData.photos.length === 3 && styles.countPillTextActive,
               ]}
             >
-              {formData.photos.length}/10 (Min 3)
+              {formData.photos.length}/3 (1 Main + 2 Sub)
             </Text>
           </View>
         </View>
         <Text style={styles.sectionSubtitle}>
-          Showcase your storefront, interior, product shelves, and work samples
+          1st image is your Main Image; 2nd &amp; 3rd images are Sub Images
         </Text>
       </View>
 
@@ -244,15 +254,20 @@ export const MediaStep = React.memo(function MediaStep({
             >
               <Ionicons name="close" size={13} color="#FFFFFF" />
             </Pressable>
-            {index === 0 && (
-              <View style={styles.coverBadge}>
-                <Text style={styles.coverBadgeText}>Cover</Text>
-              </View>
-            )}
+            <View
+              style={[
+                styles.coverBadge,
+                index > 0 && { backgroundColor: "rgba(0,0,0,0.65)" },
+              ]}
+            >
+              <Text style={styles.coverBadgeText}>
+                {index === 0 ? "Main Image" : `Sub Image ${index}`}
+              </Text>
+            </View>
           </View>
         ))}
 
-        {formData.photos.length < 10 && (
+        {formData.photos.length < 3 && (
           <Pressable
             style={styles.addPhotoCard}
             onPress={handlePickPhotos}
@@ -267,9 +282,11 @@ export const MediaStep = React.memo(function MediaStep({
                   size={26}
                   color={ONBOARDING_THEME.colors.primary}
                 />
-                <Text style={styles.addPhotoText}>Add Photo</Text>
+                <Text style={styles.addPhotoText}>
+                  {formData.photos.length === 0 ? "Add Main Image" : "Add Sub Image"}
+                </Text>
                 <Text style={styles.addPhotoSub}>
-                  {10 - formData.photos.length} left
+                  {3 - formData.photos.length} left
                 </Text>
               </>
             )}

@@ -1,333 +1,665 @@
-
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
-  ScrollView,
+  ActivityIndicator,
+  Animated,
+  Easing,
+  Image,
+  Keyboard,
+  LayoutAnimation,
+  Platform,
   Pressable,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
+  UIManager,
+  useWindowDimensions,
   View,
-  Keyboard,
-  StatusBar,
-  Platform,
 } from "react-native";
 
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SvgXml } from "react-native-svg";
+import { Ionicons } from "@expo/vector-icons";
 
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-
-import { BUSINESS_CATEGORIES } from "@/features/business/data/businessListingData";
+import { resolveMediaUrl } from "@/shared/config/config";
 import type { BusinessCategory } from "@/features/business/types/business.types";
+import { fetchBackendCategories } from "@/features/business/services/categoryService";
+
+if (
+  Platform.OS === "android" &&
+  UIManager.setLayoutAnimationEnabledExperimental
+) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
+/* ================================================================ */
+/* THEME                                                             */
+/* ================================================================ */
 
 const COLORS = {
   primary: "#E91166",
   softPink: "#FCE7EF",
-  background: "#FFF7FA",
+  background: "#F7F5F6",
   white: "#FFFFFF",
   text: "#171717",
   secondary: "#77717A",
-  border: "#F0DDE5",
-  light: "#FFF0F5",
+  muted: "#A49AA1",
+  border: "#EEE7EA",
+  searchIdle: "#F3F0F2",
 };
 
-type MciName =
-  React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+const isImageUri = (val?: string) =>
+  typeof val === "string" &&
+  (val.startsWith("http://") ||
+    val.startsWith("https://") ||
+    val.startsWith("data:image") ||
+    val.startsWith("/"));
 
-const ICON_RULES: [RegExp, MciName][] = [
-  [/beauty|salon|skin|facial|makeup/i, "face-woman-shimmer"],
-  [/hair|barber/i, "content-cut"],
-  [/doctor|clinic|health|medical/i, "stethoscope"],
-  [/spa|massage|wellness/i, "spa"],
-  [/nail|mehendi|henna/i, "hand-heart"],
-  [/fashion|boutique|saree|sari|tailor|dress|cloth/i, "hanger"],
-  [/jewel|gold|silver/i, "diamond-stone"],
-  [/food|restaurant|catering|kitchen/i, "silverware-fork-knife"],
-  [/bakery|cake|sweet/i, "cake-variant"],
-  [/education|school|tuition|training|course/i, "school"],
-  [/home|interior|furniture|decor/i, "sofa"],
-  [/event|wedding|party/i, "party-popper"],
-  [/photography|photo|video/i, "camera"],
-  [/travel|tour/i, "airplane"],
-  [/fitness|gym|yoga|sports/i, "dumbbell"],
-  [/technology|software|digital|computer/i, "laptop"],
-  [/marketing|advertising/i, "bullhorn"],
-  [/real estate|property/i, "home-city"],
-  [/baby|kids|child/i, "baby-carriage"],
-  [/pet|animal/i, "paw"],
-  [/craft|art|handmade/i, "palette"],
-  [/flower|florist/i, "flower"],
-  [/repair|plumbing|electric|service/i, "tools"],
-];
-
-const getCategoryIcon = (name: string): MciName => {
-  const match = ICON_RULES.find(([regex]) => regex.test(name));
-  return match?.[1] ?? "storefront-outline";
+const renderCategoryIcon = (category: BusinessCategory, size: number) => {
+  if (isImageUri(category.image)) {
+    return (
+      <Image
+        source={{ uri: resolveMediaUrl(category.image) }}
+        style={{ width: size, height: size, borderRadius: size * 0.15 }}
+        resizeMode="cover"
+      />
+    );
+  }
+  if (category.image && category.image.trim().startsWith("<svg")) {
+    return <SvgXml xml={category.image} width={size} height={size} />;
+  }
+  return (
+    <Ionicons
+      name={category.iconName || "grid-outline"}
+      size={size * 0.65}
+      color={COLORS.primary}
+    />
+  );
 };
+
+/* ================================================================ */
+/* SMALL ANIMATED HELPERS                                            */
+/* ================================================================ */
+
+/* Springy press-scale wrapper (native driver => 60fps) */
+const PressScale = ({
+  children,
+  onPress,
+  style,
+  to = 0.94,
+  ...rest
+}: {
+  children: React.ReactNode;
+  onPress: () => void;
+  style?: any;
+  to?: number;
+  accessibilityRole?: "button";
+  accessibilityLabel?: string;
+}) => {
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const animate = (value: number) =>
+    Animated.spring(scale, {
+      toValue: value,
+      speed: 40,
+      bounciness: 6,
+      useNativeDriver: true,
+    }).start();
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onPressIn={() => animate(to)}
+      onPressOut={() => animate(1)}
+      {...rest}
+    >
+      <Animated.View style={[style, { transform: [{ scale }] }]}>
+        {children}
+      </Animated.View>
+    </Pressable>
+  );
+};
+
+/* Soft fade + rise when an item first appears */
+const FadeIn = ({
+  children,
+  index = 0,
+}:
+  {
+    children: React.ReactNode;
+    index?: number;
+  }) => {
+  const anim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.timing(anim, {
+      toValue: 1,
+      duration: 320,
+      delay: Math.min(index, 6) * 45,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [anim, index]);
+
+  return (
+    <Animated.View
+      style={{
+        opacity: anim,
+        transform: [
+          {
+            translateY: anim.interpolate({
+              inputRange: [0, 1],
+              outputRange: [14, 0],
+            }),
+          },
+        ],
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+};
+
+/* ================================================================ */
+/* CONSTANTS                                                         */
+/* ================================================================ */
+
+const MAX_CHIPS = 5;
+const COLS = 5;
+const PAD = 10;
+const GAP = 10;
+
+/* ================================================================ */
+/* SCREEN                                                            */
+/* ================================================================ */
 
 export default function CategoriesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
 
+  const inputRef = useRef<TextInput>(null);
+
+  const [categoriesList, setCategoriesList] = useState<BusinessCategory[]>([]);
+  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [focused, setFocused] = useState(false);
+
+  /* animation values */
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const focusAnim = useRef(new Animated.Value(0)).current;
+  const hintOpacity = useRef(new Animated.Value(1)).current;
+  const hintShift = useRef(new Animated.Value(0)).current;
+  const [hintIndex, setHintIndex] = useState(0);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    fetchBackendCategories()
+      .then((cats) => {
+        if (isMounted && cats.length > 0) {
+          setCategoriesList(cats);
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
+  const isSearching = normalizedQuery.length > 0;
 
-  // Search categories and their subcategories on this screen.
+  /* smooth layout change when switching between browse <-> search */
+  useEffect(() => {
+    LayoutAnimation.configureNext(
+      LayoutAnimation.create(220, "easeInEaseOut", "opacity")
+    );
+  }, [isSearching]);
+
+  /* ---------- rotating placeholder ("Search for 'Boutique'") ---------- */
+
+  const hints = useMemo(() => {
+    const names = categoriesList.slice(0, 6).map((c) => c.name);
+    return names.length > 0 ? names : ["Boutique", "Bakery", "Beauty"];
+  }, [categoriesList]);
+
+  useEffect(() => {
+    if (isSearching) return;
+
+    const timer = setInterval(() => {
+      Animated.parallel([
+        Animated.timing(hintOpacity, {
+          toValue: 0,
+          duration: 180,
+          useNativeDriver: true,
+        }),
+        Animated.timing(hintShift, {
+          toValue: -10,
+          duration: 180,
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        setHintIndex((i) => (i + 1) % hints.length);
+        hintShift.setValue(10);
+        Animated.parallel([
+          Animated.timing(hintOpacity, {
+            toValue: 1,
+            duration: 220,
+            useNativeDriver: true,
+          }),
+          Animated.timing(hintShift, {
+            toValue: 0,
+            duration: 220,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+        ]).start();
+      });
+    }, 2600);
+
+    return () => clearInterval(timer);
+  }, [isSearching, hints.length, hintOpacity, hintShift]);
+
+  /* ---------- focus animation ---------- */
+
+  const animateFocus = useCallback(
+    (to: 0 | 1) => {
+      Animated.timing(focusAnim, {
+        toValue: to,
+        duration: 240,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false, // animates colour + width
+      }).start();
+    },
+    [focusAnim]
+  );
+
+  const handleFocus = () => {
+    setFocused(true);
+    animateFocus(1);
+  };
+
+  const handleBlur = () => {
+    setFocused(false);
+    if (!searchQuery) animateFocus(0);
+  };
+
+  const handleCancel = () => {
+    setSearchQuery("");
+    setFocused(false);
+    inputRef.current?.blur();
+    Keyboard.dismiss();
+    animateFocus(0);
+  };
+
+  const handleBack = () => {
+    Keyboard.dismiss();
+    if (router.canGoBack()) router.back();
+  };
+
+  const clearText = () => {
+    setSearchQuery("");
+    inputRef.current?.focus();
+  };
+
+  /* ---------- grid maths (5 compact columns) ---------- */
+
+  const tileWidth = Math.floor((width - PAD * 2 - GAP * (COLS - 1)) / COLS);
+
+  /* ---------- search ---------- */
+
   const filteredCategories = useMemo(() => {
-    if (!normalizedQuery) return BUSINESS_CATEGORIES;
+    if (!normalizedQuery) return categoriesList;
 
-    return BUSINESS_CATEGORIES
+    return categoriesList
       .map((category) => {
-        const categoryMatch = category.name
-          .toLowerCase()
-          .includes(normalizedQuery);
+        if (category.name.toLowerCase().includes(normalizedQuery)) {
+          return category;
+        }
 
         const matchingSubcategories =
           category.subcategories?.filter((sub) =>
             sub.toLowerCase().includes(normalizedQuery)
           ) ?? [];
 
-        if (categoryMatch) {
-          return category;
-        }
-
         if (matchingSubcategories.length > 0) {
-          return {
-            ...category,
-            subcategories: matchingSubcategories,
-          };
+          return { ...category, subcategories: matchingSubcategories };
         }
 
         return null;
       })
       .filter((category): category is BusinessCategory => category !== null);
-  }, [normalizedQuery]);
+  }, [normalizedQuery, categoriesList]);
 
-  // Tap main category: show all businesses in that category.
+  /* ---------- navigation ---------- */
+
   const handleCategoryPress = (category: BusinessCategory) => {
     Keyboard.dismiss();
-
     router.push({
       pathname: "/businesses",
-      params: {
-        category: category.name,
-        sub: "",
-      },
+      params: { category: category.name, sub: "" },
     });
   };
 
-  // Tap subcategory: show only matching businesses.
   const handleSubcategoryPress = (
     category: BusinessCategory,
     subcategory: string
   ) => {
     Keyboard.dismiss();
-
     router.push({
       pathname: "/businesses",
-      params: {
-        category: category.name,
-        sub: subcategory,
-      },
+      params: { category: category.name, sub: subcategory },
     });
   };
 
-  const clearSearch = () => {
-    setSearchQuery("");
-    Keyboard.dismiss();
-  };
+  /* ---------- animated header interpolations ---------- */
 
-  const renderCategorySection = (category: BusinessCategory) => {
-    const subcategories = category.subcategories ?? [];
+  const headerShadow = scrollY.interpolate({
+    inputRange: [0, 40],
+    outputRange: [0, 0.1],
+    extrapolate: "clamp",
+  });
 
-    return (
-      <View key={category.id} style={styles.categorySection}>
-        {/* CATEGORY HEADING */}
-        <View style={styles.categoryHeader}>
-          <Pressable
-            style={styles.categoryHeadingLeft}
-            onPress={() => handleCategoryPress(category)}
-          >
-            <View style={styles.categoryIcon}>
-              <MaterialCommunityIcons
-                name={getCategoryIcon(category.name)}
-                size={23}
-                color={COLORS.primary}
-              />
-            </View>
+  const searchBorder = focusAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [COLORS.searchIdle, COLORS.primary],
+  });
 
-            <View style={styles.categoryHeadingText}>
-              <Text style={styles.categoryTitle} numberOfLines={2}>
+  const searchBg = focusAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [COLORS.searchIdle, COLORS.white],
+  });
+
+  const searchShadow = focusAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 0.16],
+  });
+
+  /* ============================================================ */
+  /* CATEGORY GRID                                                 */
+  /* ============================================================ */
+
+  const renderGrid = () => (
+    <View style={styles.gridSection}>
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>Browse categories</Text>
+        <Text style={styles.sectionMeta}>{categoriesList.length} total</Text>
+      </View>
+
+      <View style={styles.grid}>
+        {categoriesList.map((category, index) => (
+          <FadeIn key={category.id} index={index}>
+            <PressScale
+              style={[styles.tile, { width: tileWidth }]}
+              onPress={() => handleCategoryPress(category)}
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${category.name}`}
+            >
+              <View
+                style={[
+                  styles.tileIcon,
+                  { width: tileWidth, height: tileWidth },
+                ]}
+              >
+                {renderCategoryIcon(category, tileWidth * 0.75)}
+              </View>
+
+              <Text style={styles.tileLabel} numberOfLines={2}>
                 {category.name}
               </Text>
+            </PressScale>
+          </FadeIn>
+        ))}
+      </View>
+    </View>
+  );
 
-              <Text style={styles.categorySubtitle}>
+  /* ============================================================ */
+  /* CATEGORY SECTION (services as chips)                          */
+  /* ============================================================ */
+
+  const renderCategorySection = (category: BusinessCategory, index: number) => {
+    const subcategories = category.subcategories ?? [];
+    const visible = isSearching
+      ? subcategories
+      : subcategories.slice(0, MAX_CHIPS);
+    const hiddenCount = subcategories.length - visible.length;
+
+    return (
+      <FadeIn key={category.id} index={index}>
+        <View style={styles.card}>
+          <Pressable
+            style={styles.cardHeader}
+            onPress={() => handleCategoryPress(category)}
+            accessibilityRole="button"
+            accessibilityLabel={`View all in ${category.name}`}
+          >
+            <View style={styles.cardIcon}>
+              {renderCategoryIcon(category, 40)}
+            </View>
+
+            <View style={styles.cardHeaderText}>
+              <Text style={styles.cardTitle} numberOfLines={1}>
+                {category.name}
+              </Text>
+              <Text style={styles.cardSubtitle}>
                 {subcategories.length} services
               </Text>
             </View>
+
+            <View style={styles.viewAll}>
+              <Text style={styles.viewAllText}>View all</Text>
+              <Ionicons
+                name="chevron-forward"
+                size={14}
+                color={COLORS.primary}
+              />
+            </View>
           </Pressable>
 
-          <Pressable
-            style={styles.viewAllButton}
-            onPress={() => handleCategoryPress(category)}
-            hitSlop={8}
-          >
-            <Text style={styles.viewAllText}>View all</Text>
-            <Ionicons
-              name="chevron-forward"
-              size={15}
-              color={COLORS.primary}
-            />
-          </Pressable>
-        </View>
-
-        {/* INNER SUBCATEGORIES */}
-        {subcategories.length > 0 ? (
-          <View style={styles.subcategoryGrid}>
-            {subcategories.map((subcategory, index) => (
-              <Pressable
-                key={`${category.id}-${subcategory}-${index}`}
-                style={({ pressed }) => [
-                  styles.subcategoryItem,
-                  pressed && styles.subcategoryPressed,
-                ]}
-                onPress={() =>
-                  handleSubcategoryPress(category, subcategory)
-                }
-              >
-                <Text
-                  style={styles.subcategoryText}
-                  numberOfLines={2}
+          {visible.length > 0 && (
+            <View style={styles.chipWrap}>
+              {visible.map((subcategory, i) => (
+                <PressScale
+                  key={`${category.id}-${subcategory}-${i}`}
+                  to={0.95}
+                  style={styles.chip}
+                  onPress={() => handleSubcategoryPress(category, subcategory)}
                 >
-                  {subcategory}
-                </Text>
+                  <Text style={styles.chipText} numberOfLines={1}>
+                    {subcategory}
+                  </Text>
+                </PressScale>
+              ))}
 
-                <Ionicons
-                  name="chevron-forward"
-                  size={14}
-                  color={COLORS.primary}
-                />
-              </Pressable>
-            ))}
-          </View>
-        ) : (
-          <Pressable
-            style={styles.exploreItem}
-            onPress={() => handleCategoryPress(category)}
-          >
-            <Text style={styles.exploreText}>
-              Explore businesses
-            </Text>
-            <Ionicons
-              name="arrow-forward"
-              size={15}
-              color={COLORS.primary}
-            />
-          </Pressable>
-        )}
-      </View>
+              {hiddenCount > 0 && (
+                <PressScale
+                  to={0.95}
+                  style={styles.moreChip}
+                  onPress={() => handleCategoryPress(category)}
+                >
+                  <Text style={styles.moreChipText}>+{hiddenCount} more</Text>
+                </PressScale>
+              )}
+            </View>
+          )}
+        </View>
+      </FadeIn>
     );
   };
 
+  /* ============================================================ */
+  /* RENDER                                                        */
+  /* ============================================================ */
+
   return (
     <View style={styles.screen}>
-      <StatusBar
-        barStyle="dark-content"
-        backgroundColor={COLORS.background}
-      />
+      <StatusBar barStyle="dark-content" />
 
-      {/* FIXED HEADER */}
-      <View
+      {/* HEADER */}
+      <Animated.View
         style={[
-          styles.topHeader,
+          styles.header,
           {
-            paddingTop: Math.max(insets.top, 10) + 5,
+            paddingTop: Math.max(insets.top, 10) + 8,
+            shadowOpacity: headerShadow,
           },
         ]}
       >
+        {/* SEARCH ROW */}
+        <View style={styles.searchRow}>
+          <PressScale
+            onPress={handleBack}
+            to={0.88}
+            style={styles.backBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
+            <Ionicons name="chevron-back" size={22} color={COLORS.text} />
+          </PressScale>
 
+          <Animated.View
+            style={[
+              styles.searchBox,
+              {
+                backgroundColor: searchBg,
+                borderColor: searchBorder,
+                shadowOpacity: searchShadow,
+              },
+            ]}
+          >
+            <Ionicons
+              name="search"
+              size={19}
+              color={focused ? COLORS.primary : COLORS.secondary}
+            />
 
-        {/* INLINE SEARCH */}
-        <View style={styles.searchBox}>
-          <Ionicons
-            name="search-outline"
-            size={20}
-            color={COLORS.primary}
-          />
-
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search categories or services..."
-            placeholderTextColor="#A49AA1"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-            underlineColorAndroid="transparent"
-          />
-
-          {searchQuery.length > 0 && (
-            <Pressable onPress={clearSearch} hitSlop={8}>
-              <Ionicons
-                name="close-circle"
-                size={21}
-                color={COLORS.secondary}
+            <View style={styles.inputWrap}>
+              <TextInput
+                ref={inputRef}
+                style={styles.searchInput}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                onFocus={handleFocus}
+                onBlur={handleBlur}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="search"
+                underlineColorAndroid="transparent"
+                selectionColor={COLORS.primary}
               />
-            </Pressable>
-          )}
-        </View>
-      </View>
 
-      {/* ALL CATEGORY SECTIONS ON ONE PAGE */}
-      <ScrollView
+              {/* rotating hint, only while empty */}
+              {searchQuery.length === 0 && (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.hintWrap,
+                    {
+                      opacity: hintOpacity,
+                      transform: [{ translateY: hintShift }],
+                    },
+                  ]}
+                >
+                  <Text style={styles.hintText} numberOfLines={1}>
+                    Search for “{hints[hintIndex % hints.length]}”
+                  </Text>
+                </Animated.View>
+              )}
+            </View>
+
+            {searchQuery.length > 0 && (
+              <Pressable
+                onPress={clearText}
+                hitSlop={10}
+                accessibilityLabel="Clear search text"
+              >
+                <Ionicons name="close-circle" size={18} color={COLORS.muted} />
+              </Pressable>
+            )}
+          </Animated.View>
+
+        </View>
+      </Animated.View>
+
+      {/* CONTENT */}
+      <Animated.ScrollView
         style={styles.scrollView}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: 25 + insets.bottom },
+          { paddingBottom: 28 + insets.bottom },
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-      >
-
-
-        {filteredCategories.length > 0 ? (
-          filteredCategories.map(renderCategorySection)
-        ) : (
-          <View style={styles.emptyState}>
-            <View style={styles.emptyIcon}>
-              <Ionicons
-                name="search-outline"
-                size={32}
-                color={COLORS.primary}
-              />
-            </View>
-
-            <Text style={styles.emptyTitle}>
-              No categories found
-            </Text>
-
-            <Text style={styles.emptyDescription}>
-              Try another category or service name.
-            </Text>
-
-            <Pressable
-              style={styles.clearButton}
-              onPress={clearSearch}
-            >
-              <Text style={styles.clearButtonText}>
-                Clear search
-              </Text>
-            </Pressable>
-          </View>
+        scrollEventThrottle={16}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          { useNativeDriver: false }
         )}
-      </ScrollView>
+      >
+        {loading ? (
+          <View style={{ paddingVertical: 60, alignItems: "center" }}>
+            <ActivityIndicator size="large" color={COLORS.primary} />
+          </View>
+        ) : (
+          <>
+            {!isSearching && renderGrid()}
+
+            {filteredCategories.length > 0 ? (
+              <>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>
+                    {isSearching
+                      ? `${filteredCategories.length} result${filteredCategories.length === 1 ? "" : "s"
+                      } found`
+                      : "Popular services"}
+                  </Text>
+                </View>
+
+                {filteredCategories.map(renderCategorySection)}
+              </>
+            ) : (
+              <FadeIn>
+                <View style={styles.emptyState}>
+                  <View style={styles.emptyIcon}>
+                    <Ionicons
+                      name="search-outline"
+                      size={32}
+                      color={COLORS.primary}
+                    />
+                  </View>
+
+                  <Text style={styles.emptyTitle}>No categories found</Text>
+
+                  <Text style={styles.emptyDescription}>
+                    Nothing matches "{searchQuery.trim()}". Check the spelling or
+                    try a shorter word.
+                  </Text>
+
+                  <Pressable style={styles.clearButton} onPress={handleCancel}>
+                    <Text style={styles.clearButtonText}>Clear search</Text>
+                  </Pressable>
+                </View>
+              </FadeIn>
+            )}
+          </>
+        )}
+      </Animated.ScrollView>
     </View>
   );
 }
+/* ================================================================ */
+/* STYLES                                                            */
+/* ================================================================ */
 
 const styles = StyleSheet.create({
   screen: {
@@ -335,240 +667,260 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
 
-  // HEADER
-  topHeader: {
+  /* HEADER */
+
+  header: {
     backgroundColor: COLORS.white,
-    paddingHorizontal: 16,
-    paddingBottom: 15,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    paddingHorizontal: PAD,
+    paddingBottom: 14,
     zIndex: 5,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 10,
+    elevation: 4,
   },
 
-  headerTitleRow: {
+  /* SEARCH */
+
+  searchRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 11,
-    marginBottom: 15,
   },
 
-  brandIcon: {
-    width: 43,
-    height: 43,
-    borderRadius: 14,
-    backgroundColor: COLORS.primary,
+  backBtn: {
+    width: 42,
+    height: 42,
+    marginRight: 8,
+    borderRadius: 21,
+    backgroundColor: COLORS.background,
     alignItems: "center",
     justifyContent: "center",
   },
 
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: COLORS.text,
-    letterSpacing: -0.3,
-  },
-
-  headerSubtitle: {
-    fontSize: 11,
-    color: COLORS.secondary,
-    marginTop: 3,
-  },
-
-  categoryCount: {
-    minWidth: 34,
-    height: 34,
-    borderRadius: 12,
-    backgroundColor: COLORS.softPink,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 8,
-  },
-
-  categoryCountText: {
-    color: COLORS.primary,
-    fontWeight: "800",
-    fontSize: 13,
-  },
-
-  // SEARCH
   searchBox: {
-    height: 49,
+    flex: 1,
+    height: 50,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: COLORS.border,
     borderRadius: 14,
-    backgroundColor: COLORS.background,
+    borderWidth: 1.5,
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 10,
+    elevation: 0,
+  },
+
+  inputWrap: {
+    flex: 1,
+    height: 48,
+    justifyContent: "center",
   },
 
   searchInput: {
-    flex: 1,
     height: 48,
     paddingVertical: 0,
-    fontSize: 13,
+    fontSize: 15,
+    fontWeight: "500",
     color: COLORS.text,
-    ...(Platform.OS === "web"
-      ? ({ outlineStyle: "none" } as any)
-      : {}),
+    ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : {}),
   },
 
-  // SCROLL CONTENT
+  hintWrap: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    justifyContent: "center",
+  },
+
+  hintText: {
+    fontSize: 15,
+    color: COLORS.muted,
+    fontWeight: "500",
+  },
+
+  /* SCROLL */
+
   scrollView: {
     flex: 1,
   },
 
   scrollContent: {
-    paddingHorizontal: 15,
-    paddingTop: 17,
+    paddingHorizontal: PAD,
+    paddingTop: 13,
   },
 
-  listIntro: {
-    marginBottom: 15,
+  /* SECTION HEADINGS */
+
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    marginBottom: 14,
   },
 
-  listIntroTitle: {
-    fontSize: 18,
+  sectionTitle: {
+    fontSize: 17,
     fontWeight: "800",
     color: COLORS.text,
-    letterSpacing: -0.4,
+    letterSpacing: -0.2,
   },
 
-  listIntroSubtitle: {
-    fontSize: 11.5,
+  sectionMeta: {
+    fontSize: 13,
     color: COLORS.secondary,
-    marginTop: 5,
-    lineHeight: 17,
   },
 
-  // CATEGORY SECTION
-  categorySection: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 17,
-    padding: 14,
-    marginBottom: 13,
+  /* GRID */
+
+  gridSection: {
+    marginBottom: 22,
   },
 
-  categoryHeader: {
+  grid: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 13,
+    flexWrap: "wrap",
+    columnGap: GAP,
+    rowGap: 16,
   },
 
-  categoryHeadingLeft: {
-    flex: 1,
-    flexDirection: "row",
+  tile: {
     alignItems: "center",
-    gap: 10,
-    paddingRight: 8,
   },
 
-  categoryIcon: {
-    width: 43,
-    height: 43,
-    borderRadius: 13,
-    backgroundColor: COLORS.softPink,
+  tileIcon: {
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: COLORS.white,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 0,
+    overflow: "hidden",
   },
 
-  categoryHeadingText: {
+  tileLabel: {
+    marginTop: 7,
+    fontSize: 11.5,
+    lineHeight: 14,
+    minHeight: 28, // keeps 1-line and 2-line labels aligned across rows
+    fontWeight: "600",
+    color: COLORS.text,
+    textAlign: "center",
+  },
+
+  /* CATEGORY CARD */
+
+  card: {
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 14,
+    marginBottom: 12,
+  },
+
+  cardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+
+  cardIcon: {
+    width: 55,
+    height: 55,
+    borderRadius: 10,
+    backgroundColor: COLORS.background,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+
+  cardHeaderText: {
     flex: 1,
   },
 
-  categoryTitle: {
-    fontSize: 14,
+  cardTitle: {
+    fontSize: 15.5,
     fontWeight: "800",
     color: COLORS.text,
   },
 
-  categorySubtitle: {
-    fontSize: 10.5,
+  cardSubtitle: {
+    fontSize: 12.5,
     color: COLORS.secondary,
     marginTop: 3,
   },
 
-  viewAllButton: {
+  viewAll: {
     flexDirection: "row",
     alignItems: "center",
     gap: 2,
-    paddingVertical: 8,
-    paddingLeft: 5,
+    paddingVertical: 6,
+    paddingLeft: 6,
   },
 
   viewAllText: {
-    color: COLORS.primary,
-    fontSize: 11.5,
+    fontSize: 13,
     fontWeight: "700",
+    color: COLORS.primary,
   },
 
-  // SUBCATEGORY GRID
-  subcategoryGrid: {
+  /* CHIPS */
+
+  chipWrap: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
   },
 
-  subcategoryItem: {
-    width: "48%",
-    minHeight: 42,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 9,
-    backgroundColor: COLORS.background,
-    borderRadius: 10,
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: COLORS.white,
     borderWidth: 1,
     borderColor: COLORS.border,
+    maxWidth: "100%",
   },
 
-  subcategoryText: {
-    flex: 1,
-    fontSize: 11.5,
-    lineHeight: 16,
+  chipText: {
+    fontSize: 13,
     fontWeight: "600",
     color: COLORS.text,
   },
 
-  subcategoryPressed: {
-    backgroundColor: COLORS.softPink,
-    borderColor: COLORS.primary,
-    opacity: 0.85,
-  },
-
-  exploreItem: {
-    minHeight: 42,
-    backgroundColor: COLORS.background,
-    borderRadius: 10,
+  moreChip: {
     paddingHorizontal: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: COLORS.softPink,
   },
 
-  exploreText: {
-    color: COLORS.primary,
-    fontSize: 12,
+  moreChipText: {
+    fontSize: 13,
     fontWeight: "700",
+    color: COLORS.primary,
   },
 
-  // EMPTY STATE
+  /* EMPTY */
+
   emptyState: {
     alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 65,
+    paddingVertical: 60,
     paddingHorizontal: 25,
   },
 
   emptyIcon: {
-    width: 70,
-    height: 70,
+    width: 72,
+    height: 72,
     borderRadius: 24,
     backgroundColor: COLORS.softPink,
     alignItems: "center",
@@ -577,29 +929,30 @@ const styles = StyleSheet.create({
   },
 
   emptyTitle: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: "800",
     color: COLORS.text,
   },
 
   emptyDescription: {
-    fontSize: 12,
+    fontSize: 14,
+    lineHeight: 21,
     color: COLORS.secondary,
-    marginTop: 7,
+    marginTop: 8,
     textAlign: "center",
   },
 
   clearButton: {
     backgroundColor: COLORS.primary,
-    borderRadius: 11,
-    paddingHorizontal: 22,
-    paddingVertical: 11,
+    borderRadius: 24,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
     marginTop: 18,
   },
 
   clearButtonText: {
     color: COLORS.white,
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "700",
   },
 });

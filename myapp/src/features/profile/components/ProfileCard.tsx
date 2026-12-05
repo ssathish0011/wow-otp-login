@@ -77,18 +77,14 @@ const REVIEWS: {
 function MenuItem({
   icon,
   title,
-  subtitle,
+  value,
   onPress,
-  badge,
-  danger = false,
   right,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
-  subtitle?: string;
+  value?: string;
   onPress?: () => void;
-  badge?: number;
-  danger?: boolean;
   right?: ReactNode;
 }) {
   return (
@@ -96,63 +92,56 @@ function MenuItem({
       onPress={onPress}
       disabled={!onPress}
       android_ripple={{ color: "#F3F4F6" }}
-      style={({ pressed }) => [
-        styles.menuItem,
-        pressed && styles.menuItemPressed,
-      ]}
-      accessibilityRole="button"
+      style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
+      accessibilityRole={onPress ? "button" : undefined}
       accessibilityLabel={title}
     >
-      <View style={[styles.menuIcon, danger && styles.menuIconDanger]}>
-        <Ionicons
-          name={icon}
-          size={19}
-          color={danger ? "#DC2626" : WOW_COLORS.primaryPink}
-        />
-      </View>
-
-      <View style={styles.menuTextWrap}>
-        <Text
-          style={[styles.menuTitle, danger && { color: "#DC2626" }]}
-          numberOfLines={1}
-        >
-          {title}
+      <Ionicons name={icon} size={21} color="#4B5563" />
+      <Text style={styles.menuTitle} numberOfLines={1}>
+        {title}
+      </Text>
+      {!!value && (
+        <Text style={styles.menuValue} numberOfLines={1}>
+          {value}
         </Text>
-        {!!subtitle && (
-          <Text style={styles.menuSubtitle} numberOfLines={1}>
-            {subtitle}
-          </Text>
+      )}
+      {right ?? <Ionicons name="chevron-forward" size={17} color="#C4C8CF" />}
+    </Pressable>
+  );
+}
+
+function Shortcut({
+  icon,
+  label,
+  badge,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  badge?: number;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.shortcut, pressed && styles.faded]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <View style={styles.shortcutIcon}>
+        <Ionicons name={icon} size={22} color={WOW_COLORS.primaryPink} />
+        {!!badge && (
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>{badge > 99 ? "99+" : badge}</Text>
+          </View>
         )}
       </View>
-
-      {right ?? (
-        <View style={styles.menuRight}>
-          {!!badge && (
-            <View style={styles.badgePill}>
-              <Text style={styles.badgePillText}>
-                {badge > 99 ? "99+" : badge}
-              </Text>
-            </View>
-          )}
-          {!danger && (
-            <Ionicons name="chevron-forward" size={16} color="#C4C8CF" />
-          )}
-        </View>
-      )}
+      <Text style={styles.shortcutLabel}>{label}</Text>
     </Pressable>
   );
 }
 
 const Divider = () => <View style={styles.divider} />;
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <View style={styles.sectionWrap}>
-      <Text style={styles.sectionHeader}>{title}</Text>
-      <View style={styles.cardGroup}>{children}</View>
-    </View>
-  );
-}
 
 function BottomSheet({
   visible,
@@ -335,159 +324,71 @@ export default function ProfileCard() {
         keyboardShouldPersistTaps="handled"
       >
 
-        {/* ---------------- HERO ---------------- */}
-        {isLoggedIn ? (
-          <View style={styles.heroCard}>
-            <View style={styles.heroBand}>
-              <View style={[styles.bubble, styles.bubbleLg]} />
-              <View style={[styles.bubble, styles.bubbleSm]} />
-              <View style={styles.memberChip}>
-                <Ionicons name="ribbon" size={12} color="#FFFFFF" />
-                <Text style={styles.memberChipText}>WOW Member</Text>
-              </View>
-            </View>
-
-            <View style={styles.heroBody}>
-              <View style={styles.avatarRow}>
-                <View style={styles.avatarRing}>
-                  <View style={styles.avatar}>
-                    <Text style={styles.avatarInitial}>
-                      {userName.charAt(0).toUpperCase()}
-                    </Text>
-                  </View>
-                </View>
-
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.editBtn,
-                    pressed && { opacity: 0.7 },
-                  ]}
-                  onPress={openEdit}
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit profile"
-                >
-                  <Ionicons
-                    name="create-outline"
-                    size={15}
-                    color={WOW_COLORS.primaryPink}
-                  />
-                  <Text style={styles.editBtnText}>Edit profile</Text>
-                </Pressable>
-              </View>
-
-              <Text style={styles.nameText} numberOfLines={1}>
-                {userName}
+        {/* ---------------- PROFILE HEADER ---------------- */}
+        <Pressable
+          style={({ pressed }) => [styles.profileRow, pressed && styles.faded]}
+          onPress={isLoggedIn ? openEdit : () => router.push("/login")}
+          accessibilityRole="button"
+          accessibilityLabel={isLoggedIn ? "Edit profile" : "Sign in or sign up"}
+        >
+          <View style={styles.avatar}>
+            {isLoggedIn ? (
+              <Text style={styles.avatarInitial}>
+                {userName.charAt(0).toUpperCase()}
               </Text>
-              <Text style={styles.emailText} numberOfLines={1}>
-                {userEmail}
-              </Text>
-            </View>
-
-            {/* Quick stats – tappable shortcuts */}
-            <View style={styles.statsRow}>
-              <Pressable
-                style={styles.stat}
-                onPress={() => setEnquiriesVisible(true)}
-              >
-                <Text style={styles.statValue}>{ENQUIRIES.length}</Text>
-                <Text style={styles.statLabel}>Enquiries</Text>
-              </Pressable>
-              <View style={styles.statDivider} />
-              <Pressable
-                style={styles.stat}
-                onPress={() => setReviewsVisible(true)}
-              >
-                <Text style={styles.statValue}>{REVIEWS.length}</Text>
-                <Text style={styles.statLabel}>Reviews</Text>
-              </Pressable>
-              <View style={styles.statDivider} />
-              <Pressable
-                style={styles.stat}
-                onPress={() => router.push("/notifications")}
-              >
-                <Text style={styles.statValue}>{unreadCount}</Text>
-                <Text style={styles.statLabel}>Unread alerts</Text>
-              </Pressable>
-            </View>
+            ) : (
+              <Ionicons name="person" size={26} color={WOW_COLORS.primaryPink} />
+            )}
           </View>
-        ) : (
-          <View style={styles.heroCard}>
-            <View style={[styles.heroBand, { height: 96 }]}>
-              <View style={[styles.bubble, styles.bubbleLg]} />
-              <View style={[styles.bubble, styles.bubbleSm]} />
-            </View>
-            <View style={styles.guestBody}>
-              <View style={styles.guestIcon}>
-                <Ionicons
-                  name="person"
-                  size={30}
-                  color={WOW_COLORS.primaryPink}
-                />
-              </View>
-              <Text style={styles.guestTitle}>Join Women of Wisdom</Text>
-              <Text style={styles.guestSubtitle}>
-                Sign in to save businesses, send enquiries, write reviews and get
-                offers from women-led businesses.
-              </Text>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.primaryBtn,
-                  pressed && { opacity: 0.85 },
-                ]}
-                onPress={() => router.push("/login")}
-                accessibilityRole="button"
-              >
-                <Text style={styles.primaryBtnText}>Sign in or sign up</Text>
-              </Pressable>
-            </View>
+          <View style={styles.profileText}>
+            <Text style={styles.nameText} numberOfLines={1}>
+              {isLoggedIn ? userName : "Sign in / Sign up"}
+            </Text>
+            <Text style={styles.emailText} numberOfLines={1}>
+              {isLoggedIn ? userEmail : "Save businesses and send enquiries"}
+            </Text>
+            {isLoggedIn && <Text style={styles.editLink}>Edit profile</Text>}
           </View>
-        )}
+          <Ionicons name="chevron-forward" size={18} color="#9CA3AF" />
+        </Pressable>
 
-        {/* ---------------- ACTIVITY ---------------- */}
-        <Section title="Your activity">
-          <MenuItem
+        {/* ---------------- SHORTCUTS ---------------- */}
+        <View style={[styles.block, styles.shortcutRow]}>
+          <Shortcut
             icon="heart-outline"
-            title="Saved businesses"
-            subtitle="Your bookmarked women-led enterprises"
+            label="Saved"
             onPress={() => router.push("/saved")}
           />
-          <Divider />
-          <MenuItem
+          <Shortcut
             icon="chatbubbles-outline"
-            title="My enquiries"
-            subtitle="Replies from business owners"
+            label="Enquiries"
             onPress={() => setEnquiriesVisible(true)}
           />
-          <Divider />
-          <MenuItem
+          <Shortcut
             icon="star-outline"
-            title="My reviews"
-            subtitle="Your ratings and testimonials"
+            label="Reviews"
             onPress={() => setReviewsVisible(true)}
           />
-        </Section>
+          <Shortcut
+            icon="notifications-outline"
+            label="Alerts"
+            badge={unreadCount}
+            onPress={() => router.push("/notifications")}
+          />
+        </View>
 
-        {/* ---------------- PREFERENCES ---------------- */}
-        <Section title="Preferences">
+        {/* ---------------- SETTINGS ---------------- */}
+        <View style={styles.block}>
           <MenuItem
             icon="location-outline"
             title="Location"
-            subtitle={userLocation.displayName}
+            value={userLocation.displayName}
             onPress={() => setLocationSheetVisible(true)}
-          />
-          <Divider />
-          <MenuItem
-            icon="notifications-outline"
-            title="Notifications"
-            subtitle="Alerts, updates and offers"
-            onPress={() => router.push("/notifications")}
-            badge={unreadCount}
           />
           <Divider />
           <MenuItem
             icon="phone-portrait-outline"
             title="Push notifications"
-            subtitle={pushEnabled ? "On" : "Off"}
             right={
               <Switch
                 value={pushEnabled}
@@ -498,14 +399,10 @@ export default function ProfileCard() {
               />
             }
           />
-        </Section>
-
-        {/* ---------------- SUPPORT ---------------- */}
-        <Section title="Support and info">
+          <Divider />
           <MenuItem
             icon="help-circle-outline"
             title="Help and support"
-            subtitle="FAQs, contact us and feedback"
             onPress={() =>
               Alert.alert(
                 "WOW support",
@@ -517,24 +414,17 @@ export default function ProfileCard() {
           <MenuItem
             icon="information-circle-outline"
             title="About WOW"
-            subtitle="Business directory v1.0.0"
             onPress={() => setAboutVisible(true)}
           />
-        </Section>
+          {isLoggedIn && (
+            <>
+              <Divider />
+              <MenuItem icon="power-outline" title="Log out" onPress={handleLogout} />
+            </>
+          )}
+        </View>
 
-        {isLoggedIn && (
-          <View style={styles.sectionWrap}>
-            <View style={styles.cardGroup}>
-              <MenuItem
-                icon="log-out-outline"
-                title="Log out"
-                subtitle="Sign out from this device"
-                onPress={handleLogout}
-                danger
-              />
-            </View>
-          </View>
-        )}
+        <Text style={styles.version}>Version 1.0.0</Text>
 
         {/* ---------------- SHEETS ---------------- */}
         <BottomSheet
@@ -700,20 +590,14 @@ export default function ProfileCard() {
 /* Styles                                                              */
 /* ------------------------------------------------------------------ */
 
-const AVATAR = 72;
+const AVATAR = 60;
 
 const styles = StyleSheet.create({
-  container: {
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 24,
-  },
+  screen: { flex: 1, backgroundColor: "#F3F4F6" },
+  container: { paddingBottom: 24 },
+  faded: { opacity: 0.6 },
 
   /* Top bar */
-  screen: {
-    flex: 1,
-    backgroundColor: "#FFF7FA",
-  },
   topBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -723,78 +607,17 @@ const styles = StyleSheet.create({
     backgroundColor: WOW_COLORS.white,
     borderBottomWidth: 1,
     borderBottomColor: "#F3F4F6",
-    zIndex: 10,
   },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  topBarTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: WOW_COLORS.primaryText,
-  },
+  backBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
+  topBarTitle: { fontSize: 17, fontWeight: "700", color: WOW_COLORS.primaryText },
 
-  /* Hero */
-  heroCard: {
-    backgroundColor: WOW_COLORS.white,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: WOW_COLORS.border,
-    overflow: "hidden",
-    marginBottom: 24,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    elevation: 3,
-  },
-  heroBand: {
-    height: 88,
-    backgroundColor: WOW_COLORS.primaryPink,
-    overflow: "hidden",
-  },
-  bubble: {
-    position: "absolute",
-    borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.14)",
-  },
-  bubbleLg: { width: 150, height: 150, right: -40, top: -70 },
-  bubbleSm: { width: 70, height: 70, left: -20, bottom: -35 },
-  memberChip: {
-    position: "absolute",
-    top: 12,
-    right: 14,
+  /* Profile header */
+  profileRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    backgroundColor: "rgba(255,255,255,0.22)",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  memberChipText: { color: "#FFFFFF", fontSize: 11.5, fontWeight: "700" },
-  heroBody: {
-    paddingHorizontal: 18,
-    paddingBottom: 16,
-  },
-  avatarRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    marginTop: -(AVATAR / 2),
-    marginBottom: 10,
-  },
-  avatarRing: {
-    width: AVATAR + 8,
-    height: AVATAR + 8,
-    borderRadius: (AVATAR + 8) / 2,
+    gap: 14,
+    padding: 16,
     backgroundColor: WOW_COLORS.white,
-    alignItems: "center",
-    justifyContent: "center",
   },
   avatar: {
     width: AVATAR,
@@ -804,144 +627,69 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarInitial: {
-    fontSize: 30,
-    fontWeight: "800",
-    color: WOW_COLORS.primaryPink,
-  },
-  editBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    height: 36,
-    paddingHorizontal: 14,
-    borderRadius: 18,
-    borderWidth: 1.5,
-    borderColor: WOW_COLORS.primaryPink,
-    marginBottom: 4,
-  },
-  editBtnText: {
-    color: WOW_COLORS.primaryPink,
+  avatarInitial: { fontSize: 24, fontWeight: "700", color: WOW_COLORS.primaryPink },
+  profileText: { flex: 1 },
+  nameText: { fontSize: 18, fontWeight: "700", color: WOW_COLORS.primaryText },
+  emailText: { fontSize: 13, color: "#6B7280", marginTop: 2 },
+  editLink: {
     fontSize: 13,
     fontWeight: "700",
+    color: WOW_COLORS.primaryPink,
+    marginTop: 4,
   },
-  nameText: {
-    fontSize: 21,
-    fontWeight: "800",
-    color: WOW_COLORS.primaryText,
-    letterSpacing: -0.3,
-  },
-  emailText: { fontSize: 13.5, color: "#6B7280", marginTop: 2 },
 
-  /* Stats */
-  statsRow: {
-    flexDirection: "row",
-    borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
-  },
-  stat: { flex: 1, alignItems: "center", paddingVertical: 14 },
-  statValue: {
-    fontSize: 19,
-    fontWeight: "800",
-    color: WOW_COLORS.primaryText,
-  },
-  statLabel: { fontSize: 11.5, color: "#6B7280", marginTop: 2 },
-  statDivider: { width: 1, backgroundColor: "#F3F4F6", marginVertical: 12 },
+  /* Blocks */
+  block: { marginTop: 8, backgroundColor: WOW_COLORS.white },
 
-  /* Guest */
-  guestBody: {
-    alignItems: "center",
-    paddingHorizontal: 24,
-    paddingBottom: 24,
-  },
-  guestIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: WOW_COLORS.softPink,
-    borderWidth: 4,
-    borderColor: WOW_COLORS.white,
+  /* Shortcuts */
+  shortcutRow: { flexDirection: "row", paddingVertical: 14 },
+  shortcut: { flex: 1, alignItems: "center", gap: 6 },
+  shortcutIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
     alignItems: "center",
     justifyContent: "center",
-    marginTop: -32,
-    marginBottom: 12,
   },
-  guestTitle: {
-    fontSize: 19,
-    fontWeight: "800",
-    color: WOW_COLORS.primaryText,
-    marginBottom: 6,
+  shortcutLabel: { fontSize: 12, color: WOW_COLORS.primaryText },
+  badge: {
+    position: "absolute",
+    top: -2,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: WOW_COLORS.primaryPink,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  guestSubtitle: {
-    fontSize: 13,
-    color: "#6B7280",
-    textAlign: "center",
-    lineHeight: 19,
-    marginBottom: 18,
+  badgeText: { color: "#FFFFFF", fontSize: 10, fontWeight: "700" },
+
+  /* Menu */
+  menuItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingHorizontal: 16,
+    minHeight: 52,
   },
+  menuItemPressed: { backgroundColor: "#FAFAFB" },
+  menuTitle: { flex: 1, fontSize: 14.5, color: WOW_COLORS.primaryText },
+  menuValue: { maxWidth: "45%", fontSize: 13, color: "#6B7280" },
+  divider: { height: 1, backgroundColor: "#F3F4F6", marginLeft: 51 },
+  version: { marginTop: 16, textAlign: "center", fontSize: 12, color: "#9CA3AF" },
   primaryBtn: {
     backgroundColor: WOW_COLORS.primaryPink,
     height: 48,
     paddingHorizontal: 32,
-    borderRadius: 24,
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
   },
   primaryBtnText: { color: "#FFFFFF", fontSize: 14.5, fontWeight: "700" },
-
-  /* Sections */
-  sectionWrap: { marginBottom: 22 },
-  sectionHeader: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#4B5563",
-    marginBottom: 8,
-    marginLeft: 4,
-  },
-  cardGroup: {
-    backgroundColor: WOW_COLORS.white,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: WOW_COLORS.border,
-    overflow: "hidden",
-  },
-  menuItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    gap: 12,
-    minHeight: 64,
-  },
-  menuItemPressed: { backgroundColor: "#FAFAFB" },
-  menuIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: WOW_COLORS.softPink,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  menuIconDanger: { backgroundColor: "#FEE2E2" },
-  menuTextWrap: { flex: 1 },
-  menuTitle: {
-    fontSize: 14.5,
-    fontWeight: "700",
-    color: WOW_COLORS.primaryText,
-  },
-  menuSubtitle: { fontSize: 12, color: "#6B7280", marginTop: 2 },
-  menuRight: { flexDirection: "row", alignItems: "center", gap: 6 },
-  badgePill: {
-    backgroundColor: WOW_COLORS.primaryPink,
-    minWidth: 20,
-    height: 20,
-    paddingHorizontal: 6,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  badgePillText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
-  divider: { height: 1, backgroundColor: "#F3F4F6", marginLeft: 66 },
 
   /* Bottom sheet */
   modalOverlay: {

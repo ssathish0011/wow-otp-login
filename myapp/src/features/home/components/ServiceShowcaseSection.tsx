@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import type { ComponentProps } from "react";
 import {
   Image,
@@ -124,7 +124,7 @@ const SECTIONS: SectionConfig[] = [
 // PROPS
 // ======================================
 
-interface SerahJ91ZuNL8Y2px8iYciYeHN8sfSh5eXH8 {
+interface Ser9yMnTm4NSzvG9rrwjM2ec8xZgh1cafXH8 {
   iconName?: string;
   title?: string;
   subtitle?: string;
@@ -134,16 +134,17 @@ interface SerahJ91ZuNL8Y2px8iYciYeHN8sfSh5eXH8 {
 }
 
 // ======================================
-// SIZE CONFIG
+// SIZE CONFIG  (change these to resize)
 // ======================================
 
 const SIDE_PADDING = 15;
-const CARD_GAP = 12;
-const CARD_RADIUS = 16;
+const CARD_GAP = 14;
+const CARD_RADIUS = 18; // corner roundness of the 1:1 image box
+const MIN_CARD = 120;
+const MAX_CARD = 170;
+const CARD_SCREEN_RATIO = 0.35; // card width as part of screen width
 
-const ARROW_ICON_SIZE = 18; // header arrow icon size (change this to resize)
-const BADGE_SIZE = 28;
-const BADGE_ICON_SIZE = 15;
+const ARROW_ICON_SIZE = 18; // header arrow icon size
 
 // ======================================
 // HELPERS
@@ -156,18 +157,66 @@ const getImageSource = (imageUrl: ImageSource): ImageSourcePropType =>
   typeof imageUrl === "string" ? { uri: imageUrl } : imageUrl;
 
 // ======================================
+// SERVICE CARD (1:1 image + name below)
+// ======================================
+
+function ServiceCard({
+  item,
+  width,
+  onPress,
+}: {
+  item: any;
+  width: number;
+  onPress?: (item: any) => void;
+}) {
+  const [failed, setFailed] = useState(false);
+  const label = getItemLabel(item);
+
+  const source =
+    failed || !item.imageUrl ? IMG_BEAUTY : getImageSource(item.imageUrl);
+
+  return (
+    <Pressable
+      style={({ pressed }) => [{ width }, pressed && styles.cardPressed]}
+      onPress={() => onPress?.(item)}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      {/* 1:1 square image */}
+      <View style={[styles.imageShadow, { width, height: width }]}>
+        <View style={styles.imageBox}>
+          <Image
+            source={source}
+            style={styles.image}
+            resizeMode="cover"
+            onError={() => setFailed(true)}
+          />
+
+        </View>
+      </View>
+
+      {/* Name below */}
+      <Text style={styles.name} numberOfLines={2}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+// ======================================
 // MAIN COMPONENT
 // ======================================
 
 export default function ServiceShowcaseSection(
-  props: SerahJ91ZuNL8Y2px8iYciYeHN8sfSh5eXH8
+  props: Ser9yMnTm4NSzvG9rrwjM2ec8xZgh1cafXH8
 ) {
   const { onSeeAll, onSelectItem, iconName, title, subtitle, items } = props;
   const { width } = useWindowDimensions();
 
-  // Card is ~38% of the screen so 2.5 cards are visible (hints at scrolling)
-  const cardWidth = Math.min(160, Math.max(128, width * 0.38));
-  const imageHeight = cardWidth * 1.1;
+  // Same square size for every card; ~3.3 cards visible (hints at scrolling)
+  const cardWidth = Math.round(
+    Math.min(MAX_CARD, Math.max(MIN_CARD, width * CARD_SCREEN_RATIO))
+  );
 
   const sectionsToRender =
     items && title
@@ -186,7 +235,7 @@ export default function ServiceShowcaseSection(
     <View style={styles.container}>
       {sectionsToRender.map((section) => (
         <View key={section.key} style={styles.sectionBlock}>
-          {/* HEADER: heading only + See more on the top right */}
+          {/* HEADER: heading + See more on the top right */}
           <View style={styles.headerRow}>
             <View style={styles.headerText}>
               <Text style={styles.title} numberOfLines={1}>
@@ -219,46 +268,14 @@ export default function ServiceShowcaseSection(
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.scrollContent}
           >
-            {section.items.map((item) => {
-              const label = getItemLabel(item);
-              return (
-                <Pressable
-                  key={item.id}
-                  style={({ pressed }) => [
-                    styles.cardShadow,
-                    { width: cardWidth },
-                    pressed && styles.cardPressed,
-                  ]}
-                  onPress={() => onSelectItem?.(item)}
-                  accessibilityRole="button"
-                  accessibilityLabel={label}
-                >
-                  <View style={styles.card}>
-                    <View style={[styles.imageWrap, { height: imageHeight }]}>
-                      <Image
-                        source={getImageSource(item.imageUrl)}
-                        style={styles.image}
-                        resizeMode="cover"
-                      />
-                      <View pointerEvents="none" style={styles.imageOverlay} />
-                      <View style={styles.imageBadge}>
-                        <Ionicons
-                          name="chevron-forward"
-                          size={BADGE_ICON_SIZE}
-                          color={COLORS.brand}
-                        />
-                      </View>
-                    </View>
-
-                    <View style={styles.nameWrap}>
-                      <Text style={styles.name} numberOfLines={2}>
-                        {label}
-                      </Text>
-                    </View>
-                  </View>
-                </Pressable>
-              );
-            })}
+            {section.items.map((item) => (
+              <ServiceCard
+                key={item.id}
+                item={item}
+                width={cardWidth}
+                onPress={onSelectItem}
+              />
+            ))}
           </ScrollView>
         </View>
       ))}
@@ -272,17 +289,17 @@ export default function ServiceShowcaseSection(
 
 const styles = StyleSheet.create({
   container: {
-    marginTop: 8,
-    marginBottom: 6,
+    marginTop: 4,
+    marginBottom: 0,
   },
   sectionBlock: {
-    marginBottom: 14,
+    marginBottom: 4,
   },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: SIDE_PADDING,
-    marginBottom: 6,
+    marginBottom: 12,
   },
   headerText: {
     flex: 1,
@@ -291,7 +308,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     lineHeight: 26,
-    fontWeight: "700",
+    fontWeight: "600",
     fontFamily: "Georgia",
     color: "#211921",
     letterSpacing: -0.4,
@@ -316,73 +333,44 @@ const styles = StyleSheet.create({
 
   scrollContent: {
     paddingHorizontal: SIDE_PADDING,
-    paddingTop: 10,
-    paddingBottom: 16,
+    paddingTop: 2,
+    paddingBottom: 0,
     gap: CARD_GAP,
   },
-  cardShadow: {
+
+  cardPressed: {
+    opacity: 0.88,
+    transform: [{ scale: 0.97 }],
+  },
+
+  // 1:1 image box
+  imageShadow: {
     borderRadius: CARD_RADIUS,
     backgroundColor: "#FFFFFF",
     shadowColor: "#211921",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
     elevation: 3,
   },
-  cardPressed: {
-    opacity: 0.9,
-    transform: [{ scale: 0.97 }],
-  },
-  card: {
+  imageBox: {
+    flex: 1,
     borderRadius: CARD_RADIUS,
     overflow: "hidden",
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#F3EAEE",
-  },
-  imageWrap: {
-    width: "100%",
     backgroundColor: "#FCE7EF",
   },
   image: {
     width: "100%",
     height: "100%",
   },
-  imageOverlay: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 56,
-    backgroundColor: "rgba(0,0,0,0.10)",
-  },
-  imageBadge: {
-    position: "absolute",
-    right: 8,
-    bottom: 8,
-    width: BADGE_SIZE,
-    height: BADGE_SIZE,
-    borderRadius: BADGE_SIZE / 2,
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  nameWrap: {
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    minHeight: 50,
-    justifyContent: "center",
-  },
+  // Name below the image
   name: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: "700",
+    marginTop: 10,
+    height: 32,
+    fontSize: 12.5,
+    lineHeight: 16,
+    fontWeight: "600",
     color: "#29232B",
-    letterSpacing: -0.2,
+    textAlign: "center",
   },
 });

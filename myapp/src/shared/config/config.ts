@@ -21,3 +21,22 @@ export const API_URL = (() => {
 
   return raw;
 })();
+
+export const BACKEND_ORIGIN = API_URL.replace(/\/api\/?$/, "");
+
+export function resolveMediaUrl(uri?: string | null): string {
+  if (typeof uri !== "string") return "";
+  const trimmed = uri.trim();
+  if (!trimmed) return "";
+  if (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("data:")
+  ) {
+    return trimmed;
+  }
+  if (trimmed.startsWith("/")) {
+    return `${BACKEND_ORIGIN}${trimmed}`;
+  }
+  return trimmed;
+}

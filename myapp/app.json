@@ -3,6 +3,7 @@
     "name": "myapp",
     "slug": "myapp",
     "version": "1.0.0",
+    "jsEngine": "hermes",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "myapp",
@@ -49,7 +50,8 @@
       "expo-secure-store",
       "expo-status-bar",
       "expo-web-browser",
-      "expo-video"
+      "expo-video",
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true,

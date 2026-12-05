@@ -35,6 +35,7 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
+        animation: "shift",
       }}
     >
       <Tabs.Screen name="home" options={{ title: "Home" }} />

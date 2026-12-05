@@ -131,7 +131,7 @@ router.post('/register', async (req, res) => {
       email: cleanEmail,
       password: hashedPassword,
       role: role || 'user',
-    });
+    });                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     
 
     await newUser.save();
 
@@ -285,3 +285,4 @@ router.post('/admin-login', async (req, res) => {
 });
 
 export default router;
+

@@ -30,7 +30,7 @@ import PromoteBusinessBanner from "@/features/home/components/PromoteBusinessBan
 import PopularCategories from "@/features/home/components/PopularCategories";
 import StoriesAndVideos from "@/features/home/components/StoriesAndVideos";
 import ProductsPromoBanner from "@/features/home/components/ProductsPromoBanner";
-import TrendingNowSection from "@/features/home/components/TrendingNowSection";
+import TrendingNowSection from "@/features/home/components/ExploreCategories";
 import FeaturedBusinesses from "@/features/home/components/FeaturedBusinesses";
 import HomeAddSection from "@/features/home/components/HomeAddSection";
 

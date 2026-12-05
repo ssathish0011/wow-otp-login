@@ -38,7 +38,13 @@ export default function RootLayout() {
       <Provider store={store}>
         <LocationProvider>
           <SessionHydration />
-          <Stack screenOptions={{ headerShown: false }}>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: "fade",
+              animationDuration: 260,
+            }}
+          >
             <Stack.Screen name="index" />
             <Stack.Screen name="(auth)" />
             <Stack.Screen name="(user)" />

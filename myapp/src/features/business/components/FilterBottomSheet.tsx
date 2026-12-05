@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Modal,
   Pressable,
@@ -15,6 +15,8 @@ import {
   CITIES_LIST,
   SERVICES_FILTER_LIST,
 } from "../data/businessListingData";
+import { fetchBackendCategories } from "../services/categoryService";
+import { BusinessCategory } from "../types/business.types";
 
 interface FilterBottomSheetProps {
   visible: boolean;
@@ -65,7 +67,20 @@ export default function FilterBottomSheet({
   onClearAll,
   totalMatchingCount,
 }: FilterBottomSheetProps) {
+  const [categories, setCategories] = useState<BusinessCategory[]>(BUSINESS_CATEGORIES);
   const [expandedCat, setExpandedCat] = useState<string | null>(selectedCategory);
+
+  useEffect(() => {
+    let isMounted = true;
+    fetchBackendCategories().then((cats) => {
+      if (isMounted && cats.length > 0) {
+        setCategories(cats);
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const toggleAccordion = (catName: string) => {
     setExpandedCat((prev) => (prev === catName ? null : catName));
@@ -219,7 +234,7 @@ export default function FilterBottomSheet({
             <View style={styles.sectionBlock}>
               <Text style={styles.sectionHeading}>Categories & Specialties</Text>
               <View style={styles.catAccordionList}>
-                {BUSINESS_CATEGORIES.map((cat) => {
+                {categories.map((cat) => {
                   const isCatSelected = selectedCategory === cat.name;
                   const isExpanded = expandedCat === cat.name;
 

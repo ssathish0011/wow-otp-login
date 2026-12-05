@@ -1,24 +1,20 @@
-
 import React, { useMemo, useState } from "react";
 
 import {
   FlatList,
   Keyboard,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 
-import {
-  useLocalSearchParams,
-  useRouter,
-} from "expo-router";
-
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
-import { WOW_COLORS } from "@/shared/theme/colors";
 import ScreenWrapper from "@/shared/components/ScreenWrapper";
 
 import {
@@ -27,19 +23,66 @@ import {
 } from "@/features/business/data/businessListingData";
 
 /* ================================================================ */
-/* COLORS                                                            */
+/* THEME                                                             */
 /* ================================================================ */
 
 const COLORS = {
   pink: "#E91166",
+  pinkDark: "#C70B55",
   softPink: "#FCE7EF",
-  background: "#FFF7FA",
+  background: "#F6F6F8",
   white: "#FFFFFF",
   black: "#171717",
   secondary: "#6B6B6B",
-  border: "#F0DDE5",
+  border: "#ECECF0",
   muted: "#A1A1AA",
-  green: "#168B52",
+};
+
+/* Soft tints cycled across the grid so it feels lively, like Justdial */
+const TINTS = [
+  { bg: "#FFE9F1", fg: "#E91166" },
+  { bg: "#FFF1E0", fg: "#F08A00" },
+  { bg: "#EAF3FF", fg: "#2F7BE5" },
+  { bg: "#E8F8EF", fg: "#168B52" },
+  { bg: "#F3EAFE", fg: "#8A4DE0" },
+  { bg: "#FFF8D9", fg: "#C99A00" },
+];
+
+type IconName = keyof typeof Ionicons.glyphMap;
+
+/* Pick a more meaningful icon from the subcategory name */
+const ICON_RULES: [RegExp, IconName][] = [
+  [/salon|hair|beauty|parlou?r|makeup|mehendi|spa/i, "cut-outline"],
+  [/food|restaurant|catering|cook|kitchen|bakery|sweet|snack/i, "restaurant-outline"],
+  [/cafe|tea|coffee|juice/i, "cafe-outline"],
+  [/doctor|clinic|health|medical|pharmacy|hospital|dental/i, "medkit-outline"],
+  [/school|tuition|coaching|class|education|training|course/i, "school-outline"],
+  [/cloth|boutique|tailor|saree|fashion|garment|textile|stitch/i, "shirt-outline"],
+  [/home|furniture|interior|decor|house/i, "home-outline"],
+  [/car|auto|bike|vehicle|taxi|travel/i, "car-outline"],
+  [/fitness|gym|yoga|sport|dance/i, "fitness-outline"],
+  [/photo|video|studio|camera/i, "camera-outline"],
+  [/repair|service|plumb|electric|construct/i, "construct-outline"],
+  [/flower|garden|plant|nursery/i, "flower-outline"],
+  [/gift|event|wedding|party|decorat/i, "gift-outline"],
+  [/office|consult|legal|account|finance|business/i, "briefcase-outline"],
+  [/book|stationery|print/i, "book-outline"],
+  [/pet|animal/i, "paw-outline"],
+  [/hotel|stay|hostel|room/i, "bed-outline"],
+  [/music|art|craft|design/i, "color-palette-outline"],
+];
+
+const pickIcon = (title: string, fallback: IconName): IconName => {
+  const rule = ICON_RULES.find(([re]) => re.test(title));
+  return rule ? rule[1] : fallback;
+};
+
+type SubItem = {
+  id: string;
+  title: string;
+  count: number;
+  icon: IconName;
+  tint: { bg: string; fg: string };
 };
 
 /* ================================================================ */
@@ -48,12 +91,18 @@ const COLORS = {
 
 export default function SubcategoriesScreen() {
   const router = useRouter();
-
+  const { width } = useWindowDimensions();
   const { slug } = useLocalSearchParams<{ slug: string }>();
 
   const [searchQuery, setSearchQuery] = useState("");
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
+  const isSearching = normalizedQuery.length > 0;
+
+  /* Grid maths: 3 columns */
+  const PAD = 16;
+  const GAP = 10;
+  const tileWidth = Math.floor((width - PAD * 2 - GAP * 2) / 3);
 
   /* ============================================================ */
   /* FIND CATEGORY                                                 */
@@ -63,25 +112,18 @@ export default function SubcategoriesScreen() {
     if (!slug) return null;
 
     let clean = slug;
-
     try {
       clean = decodeURIComponent(slug);
     } catch {
       clean = slug;
     }
 
-    const normalizedSlug = clean
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, "");
+    const normalizedSlug = clean.toLowerCase().replace(/[^a-z0-9]/g, "");
 
     return (
       BUSINESS_CATEGORIES.find((item) => {
         const normalizedId = item.id.toLowerCase();
-
-        const normalizedName = item.name
-          .toLowerCase()
-          .replace(/[^a-z0-9]/g, "");
-
+        const normalizedName = item.name.toLowerCase().replace(/[^a-z0-9]/g, "");
         return (
           normalizedId === clean.toLowerCase() ||
           normalizedName === normalizedSlug
@@ -91,7 +133,7 @@ export default function SubcategoriesScreen() {
   }, [slug]);
 
   /* ============================================================ */
-  /* CATEGORY BUSINESS COUNT                                       */
+  /* BUSINESSES IN CATEGORY                                        */
   /* ============================================================ */
 
   const categoryBusinesses = useMemo(() => {
@@ -107,56 +149,46 @@ export default function SubcategoriesScreen() {
   const totalBusinessesCount = categoryBusinesses.length;
 
   /* ============================================================ */
-  /* SUBCATEGORY LIST                                              */
+  /* SUBCATEGORIES                                                 */
   /* ============================================================ */
 
-  const subcategoryItems = useMemo(() => {
+  const allItems: SubItem[] = useMemo(() => {
     if (!category) return [];
 
-    const allSubcategories = category.subcategories ?? [];
+    const fallbackIcon = (category.iconName || "grid-outline") as IconName;
 
-    const items = allSubcategories.map((subcategory) => {
-      const count = categoryBusinesses.filter(
+    return (category.subcategories ?? []).map((subcategory, index) => ({
+      id: subcategory,
+      title: subcategory,
+      count: categoryBusinesses.filter(
         (business) =>
           business.subCategory?.toLowerCase().trim() ===
           subcategory.toLowerCase().trim()
-      ).length;
+      ).length,
+      icon: pickIcon(subcategory, fallbackIcon),
+      tint: TINTS[index % TINTS.length],
+    }));
+  }, [category, categoryBusinesses]);
 
-      return {
-        id: subcategory,
-        title: subcategory,
-        count,
-        isAll: false,
-      };
-    });
+  const visibleItems = useMemo(
+    () =>
+      isSearching
+        ? allItems.filter((item) =>
+          item.title.toLowerCase().includes(normalizedQuery)
+        )
+        : allItems,
+    [allItems, isSearching, normalizedQuery]
+  );
 
-    // Search matching subcategories
-    const filteredItems = normalizedQuery
-      ? items.filter((item) =>
-        item.title.toLowerCase().includes(normalizedQuery)
-      )
-      : items;
-
-    // Show ALL option when not searching
-    if (!normalizedQuery) {
-      return [
-        {
-          id: "ALL",
-          title: `All in ${category.name}`,
-          count: totalBusinessesCount,
-          isAll: true,
-        },
-        ...filteredItems,
-      ];
-    }
-
-    return filteredItems;
-  }, [
-    category,
-    categoryBusinesses,
-    normalizedQuery,
-    totalBusinessesCount,
-  ]);
+  /* Popular = subcategories that actually have businesses */
+  const popularItems = useMemo(
+    () =>
+      [...allItems]
+        .filter((item) => item.count > 0)
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 8),
+    [allItems]
+  );
 
   /* ============================================================ */
   /* NAVIGATION                                                    */
@@ -164,7 +196,6 @@ export default function SubcategoriesScreen() {
 
   const handleBack = () => {
     Keyboard.dismiss();
-
     if (router.canGoBack()) {
       router.back();
     } else {
@@ -186,10 +217,6 @@ export default function SubcategoriesScreen() {
     });
   };
 
-  /* ============================================================ */
-  /* SEARCH CLEAR                                                  */
-  /* ============================================================ */
-
   const clearSearch = () => {
     setSearchQuery("");
     Keyboard.dismiss();
@@ -201,56 +228,33 @@ export default function SubcategoriesScreen() {
 
   if (!category) {
     return (
-      <ScreenWrapper
-        style={{
-          backgroundColor: COLORS.background,
-        }}
-      >
-        <View style={styles.notFoundHeader}>
-          <Pressable
-            style={styles.backBtn}
-            onPress={handleBack}
-          >
-            <Ionicons
-              name="arrow-back"
-              size={23}
-              color={COLORS.black}
-            />
-          </Pressable>
-
-          <Text style={styles.headerTitle}>
-            Category Not Found
-          </Text>
-
-          <View style={{ width: 40 }} />
+      <ScreenWrapper style={{ backgroundColor: COLORS.background }}>
+        <View style={styles.header}>
+          <View style={styles.headerRow}>
+            <Pressable style={styles.backBtn} onPress={handleBack}>
+              <Ionicons name="arrow-back" size={22} color={COLORS.white} />
+            </Pressable>
+            <View style={styles.headerTitleWrap}>
+              <Text style={styles.headerTitle}>Category not found</Text>
+            </View>
+          </View>
         </View>
 
         <View style={styles.notFoundWrap}>
           <View style={styles.notFoundIcon}>
-            <Ionicons
-              name="grid-outline"
-              size={40}
-              color={COLORS.pink}
-            />
+            <Ionicons name="grid-outline" size={40} color={COLORS.pink} />
           </View>
 
-          <Text style={styles.notFoundTitle}>
-            Category unavailable
-          </Text>
-
+          <Text style={styles.notFoundTitle}>Category unavailable</Text>
           <Text style={styles.notFoundText}>
-            This category is currently not available.
+            This category is not available right now.
           </Text>
 
           <Pressable
-            style={styles.browseAllBtn}
-            onPress={() =>
-              router.replace("/categories")
-            }
+            style={styles.primaryBtn}
+            onPress={() => router.replace("/categories")}
           >
-            <Text style={styles.browseAllBtnText}>
-              Browse All Categories
-            </Text>
+            <Text style={styles.primaryBtnText}>Browse all categories</Text>
           </Pressable>
         </View>
       </ScreenWrapper>
@@ -258,121 +262,174 @@ export default function SubcategoriesScreen() {
   }
 
   /* ============================================================ */
-  /* SUBCATEGORY CARD                                              */
+  /* HIGHLIGHTED TITLE (search mode)                               */
   /* ============================================================ */
 
-  const renderSubcategory = ({ item, index }: any) => {
-    const isAll = item.isAll;
+  const renderHighlighted = (title: string) => {
+    const start = title.toLowerCase().indexOf(normalizedQuery);
+    if (start < 0) return <Text style={styles.rowTitle}>{title}</Text>;
+
+    const end = start + normalizedQuery.length;
 
     return (
-      <Pressable
-        style={({ pressed }) => [
-          styles.subCard,
-          isAll && styles.allSubCard,
-          pressed && styles.cardPressed,
-        ]}
-        onPress={() =>
-          handleSelectSubcategory(
-            isAll ? undefined : item.title
-          )
-        }
-        accessibilityRole="button"
-        accessibilityLabel={`Explore ${item.title}`}
-      >
-        {/* ICON */}
-
-        <View
-          style={[
-            styles.iconWrap,
-            isAll && styles.allIconWrap,
-          ]}
-        >
-          <Ionicons
-            name={
-              isAll
-                ? "layers-outline"
-                : category.iconName || "grid-outline"
-            }
-            size={23}
-            color={isAll ? COLORS.white : COLORS.pink}
-          />
-        </View>
-
-        {/* CONTENT */}
-
-        <View style={styles.subCardContent}>
-          <Text
-            style={[
-              styles.subCardTitle,
-              isAll && styles.allSubCardTitle,
-            ]}
-            numberOfLines={2}
-          >
-            {item.title}
-          </Text>
-
-          <View style={styles.countRow}>
-            <Ionicons
-              name="business-outline"
-              size={12}
-              color={COLORS.secondary}
-            />
-
-            <Text style={styles.subCardCount}>
-              {item.count > 0
-                ? `${item.count} businesses`
-                : "Explore services"}
-            </Text>
-          </View>
-        </View>
-
-        {/* ARROW */}
-
-        <View
-          style={[
-            styles.arrowWrap,
-            isAll && styles.allArrowWrap,
-          ]}
-        >
-          <Ionicons
-            name="chevron-forward"
-            size={17}
-            color={COLORS.pink}
-          />
-        </View>
-      </Pressable>
+      <Text style={styles.rowTitle} numberOfLines={2}>
+        {title.slice(0, start)}
+        <Text style={styles.rowTitleMatch}>{title.slice(start, end)}</Text>
+        {title.slice(end)}
+      </Text>
     );
   };
 
   /* ============================================================ */
-  /* EMPTY SEARCH STATE                                            */
+  /* GRID TILE                                                     */
+  /* ============================================================ */
+
+  const renderTile = ({ item }: { item: SubItem }) => (
+    <Pressable
+      style={({ pressed }) => [
+        styles.tile,
+        { width: tileWidth },
+        pressed && styles.pressed,
+      ]}
+      onPress={() => handleSelectSubcategory(item.title)}
+      accessibilityRole="button"
+      accessibilityLabel={`Explore ${item.title}`}
+    >
+      <View style={[styles.tileIcon, { backgroundColor: item.tint.bg }]}>
+        <Ionicons name={item.icon} size={28} color={item.tint.fg} />
+      </View>
+
+      <Text style={styles.tileTitle} numberOfLines={2}>
+        {item.title}
+      </Text>
+
+      {item.count > 0 && (
+        <Text style={styles.tileCount}>{item.count} listed</Text>
+      )}
+    </Pressable>
+  );
+
+  /* ============================================================ */
+  /* LIST ROW (search mode)                                        */
+  /* ============================================================ */
+
+  const renderRow = ({ item }: { item: SubItem }) => (
+    <Pressable
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      onPress={() => handleSelectSubcategory(item.title)}
+      accessibilityRole="button"
+      accessibilityLabel={`Explore ${item.title}`}
+    >
+      <View style={[styles.rowIcon, { backgroundColor: item.tint.bg }]}>
+        <Ionicons name={item.icon} size={22} color={item.tint.fg} />
+      </View>
+
+      <View style={styles.rowContent}>
+        {renderHighlighted(item.title)}
+        <Text style={styles.rowSub}>
+          {item.count > 0
+            ? `${item.count} businesses in ${category.name}`
+            : `in ${category.name}`}
+        </Text>
+      </View>
+
+      <Ionicons name="chevron-forward" size={18} color={COLORS.muted} />
+    </Pressable>
+  );
+
+  /* ============================================================ */
+  /* LIST HEADER                                                   */
+  /* ============================================================ */
+
+  const listHeader = (
+    <View>
+      {/* POPULAR CHIPS */}
+      {!isSearching && popularItems.length >= 3 && (
+        <View style={styles.popularWrap}>
+          <Text style={styles.sectionTitle}>Popular in {category.name}</Text>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.chipRow}
+          >
+            {popularItems.map((item) => (
+              <Pressable
+                key={item.id}
+                style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+                onPress={() => handleSelectSubcategory(item.title)}
+              >
+                <Ionicons name={item.icon} size={15} color={COLORS.pink} />
+                <Text style={styles.chipText}>{item.title}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* VIEW ALL BANNER */}
+      {!isSearching && (
+        <Pressable
+          style={({ pressed }) => [styles.allBanner, pressed && styles.pressed]}
+          onPress={() => handleSelectSubcategory(undefined)}
+          accessibilityRole="button"
+          accessibilityLabel={`View all businesses in ${category.name}`}
+        >
+          <View style={styles.allIcon}>
+            <Ionicons name="layers-outline" size={24} color={COLORS.white} />
+          </View>
+
+          <View style={styles.allContent}>
+            <Text style={styles.allTitle}>All in {category.name}</Text>
+            <Text style={styles.allSub}>
+              {totalBusinessesCount.toLocaleString("en-IN")} businesses
+            </Text>
+          </View>
+
+          <View style={styles.allCta}>
+            <Text style={styles.allCtaText}>View all</Text>
+          </View>
+        </Pressable>
+      )}
+
+      {/* SECTION TITLE */}
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>
+          {isSearching
+            ? `${visibleItems.length} result${visibleItems.length === 1 ? "" : "s"} for "${searchQuery.trim()}"`
+            : "Browse by service"}
+        </Text>
+      </View>
+    </View>
+  );
+
+  /* ============================================================ */
+  /* EMPTY STATE                                                   */
   /* ============================================================ */
 
   const emptyComponent = (
     <View style={styles.emptyContainer}>
       <View style={styles.emptyIcon}>
-        <Ionicons
-          name="search-outline"
-          size={36}
-          color={COLORS.muted}
-        />
+        <Ionicons name="search-outline" size={34} color={COLORS.muted} />
       </View>
 
       <Text style={styles.emptyTitle}>
-        No subcategories found
+        {isSearching ? "No services found" : "No services listed yet"}
       </Text>
 
       <Text style={styles.emptyDescription}>
-        No services match "{searchQuery}". Try another
-        keyword.
+        {isSearching
+          ? `Nothing in ${category.name} matches "${searchQuery.trim()}". Check the spelling or try a shorter word.`
+          : "Check back soon, or view all businesses in this category."}
       </Text>
 
       <Pressable
-        style={styles.clearSearchBtn}
-        onPress={clearSearch}
+        style={styles.primaryBtn}
+        onPress={isSearching ? clearSearch : () => handleSelectSubcategory(undefined)}
       >
-        <Text style={styles.clearSearchText}>
-          Clear Search
+        <Text style={styles.primaryBtnText}>
+          {isSearching ? "Clear search" : `View all in ${category.name}`}
         </Text>
       </Pressable>
     </View>
@@ -383,67 +440,37 @@ export default function SubcategoriesScreen() {
   /* ============================================================ */
 
   return (
-    <ScreenWrapper
-      style={{
-        backgroundColor: COLORS.background,
-      }}
-    >
-      {/* ====================================================== */}
-      {/* FIXED HEADER                                             */}
-      {/* ====================================================== */}
-
+    <ScreenWrapper style={{ backgroundColor: COLORS.pink }}>
+      {/* BRANDED HEADER + SEARCH */}
       <View style={styles.header}>
-        <Pressable
-          style={styles.backBtn}
-          onPress={handleBack}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-        >
-          <Ionicons
-            name="arrow-back"
-            size={23}
-            color={COLORS.black}
-          />
-        </Pressable>
-
-        <View style={styles.headerTitleWrap}>
-          <Text
-            style={styles.headerTitle}
-            numberOfLines={1}
+        <View style={styles.headerRow}>
+          <Pressable
+            style={styles.backBtn}
+            onPress={handleBack}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
           >
-            {category.name}
-          </Text>
+            <Ionicons name="arrow-back" size={22} color={COLORS.white} />
+          </Pressable>
 
-          <Text style={styles.headerSub}>
-            {totalBusinessesCount.toLocaleString("en-IN")} businesses available
-          </Text>
+          <View style={styles.headerTitleWrap}>
+            <Text style={styles.headerTitle} numberOfLines={1}>
+              {category.name}
+            </Text>
+            <Text style={styles.headerSub}>
+              {allItems.length} services ·{" "}
+              {totalBusinessesCount.toLocaleString("en-IN")} businesses
+            </Text>
+          </View>
         </View>
 
-        <View style={styles.headerIcon}>
-          <Ionicons
-            name="grid-outline"
-            size={21}
-            color={COLORS.pink}
-          />
-        </View>
-      </View>
-
-      {/* ====================================================== */}
-      {/* SEARCH BAR                                              */}
-      {/* ====================================================== */}
-
-      <View style={styles.searchSection}>
         <View style={styles.searchBox}>
-          <Ionicons
-            name="search"
-            size={19}
-            color={COLORS.pink}
-          />
+          <Ionicons name="search" size={20} color={COLORS.pink} />
 
           <TextInput
             style={styles.searchInput}
-            placeholder={`Search ${category.name} services...`}
+            placeholder={`Search in ${category.name}`}
             placeholderTextColor={COLORS.muted}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -459,87 +486,32 @@ export default function SubcategoriesScreen() {
               onPress={clearSearch}
               hitSlop={8}
               style={styles.clearIcon}
+              accessibilityLabel="Clear search"
             >
-              <Ionicons
-                name="close-circle"
-                size={21}
-                color={COLORS.secondary}
-              />
+              <Ionicons name="close-circle" size={20} color={COLORS.muted} />
             </Pressable>
           )}
         </View>
       </View>
 
-      {/* ====================================================== */}
-      {/* CATEGORY INTRODUCTION + SUBCATEGORY LIST                */}
-      {/* ====================================================== */}
-
-      <FlatList
-        data={subcategoryItems}
-        keyExtractor={(item) => item.id}
-        renderItem={renderSubcategory}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        contentContainerStyle={styles.listContent}
-        ListHeaderComponent={
-          <View>
-            {/* CATEGORY INTRO CARD */}
-
-            <View style={styles.categoryIntro}>
-              <View style={styles.introIcon}>
-                <Ionicons
-                  name={
-                    category.iconName || "grid-outline"
-                  }
-                  size={29}
-                  color={COLORS.pink}
-                />
-              </View>
-
-              <View style={styles.introContent}>
-                <Text style={styles.introTitle}>
-                  Explore {category.name}
-                </Text>
-
-                <Text style={styles.introDescription}>
-                  Find trusted women-led businesses and
-                  services in this category.
-                </Text>
-              </View>
-            </View>
-
-            {/* SECTION TITLE */}
-
-            <View style={styles.sectionHeader}>
-              <View>
-                <Text style={styles.sectionTitle}>
-                  {normalizedQuery
-                    ? "Matching services"
-                    : "Browse services"}
-                </Text>
-
-                <Text style={styles.sectionSubtitle}>
-                  {normalizedQuery
-                    ? `${subcategoryItems.length} matching services`
-                    : "Choose a service to explore businesses"}
-                </Text>
-              </View>
-
-              <View style={styles.resultBadge}>
-                <Text style={styles.resultBadgeText}>
-                  {subcategoryItems.length}
-                </Text>
-              </View>
-            </View>
-          </View>
-        }
-        ListEmptyComponent={emptyComponent}
-        ItemSeparatorComponent={() => (
-          <View style={{ height: 10 }} />
-        )}
-        ListFooterComponent={<View style={{ height: 30 }} />}
-      />
+      {/* CONTENT: 3-col grid normally, list while searching */}
+      <View style={styles.body}>
+        <FlatList
+          key={isSearching ? "list" : "grid"}
+          data={visibleItems}
+          keyExtractor={(item) => item.id}
+          renderItem={isSearching ? renderRow : renderTile}
+          numColumns={isSearching ? 1 : 3}
+          columnWrapperStyle={isSearching ? undefined : styles.gridRow}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={styles.listContent}
+          ListHeaderComponent={listHeader}
+          ListEmptyComponent={emptyComponent}
+          ListFooterComponent={<View style={{ height: 30 }} />}
+        />
+      </View>
     </ScreenWrapper>
   );
 }
@@ -552,24 +524,16 @@ const styles = StyleSheet.create({
   /* HEADER */
 
   header: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: COLORS.white,
-    paddingHorizontal: 15,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    backgroundColor: COLORS.pink,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 16,
   },
 
-  notFoundHeader: {
+  headerRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: COLORS.white,
-    paddingHorizontal: 15,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    marginBottom: 14,
   },
 
   backBtn: {
@@ -577,63 +541,48 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 13,
-    backgroundColor: "#F7F7F8",
+    borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.18)",
   },
 
   headerTitleWrap: {
     flex: 1,
-    marginHorizontal: 11,
+    marginLeft: 12,
   },
 
   headerTitle: {
-    fontSize: 17,
+    fontSize: 19,
     fontWeight: "800",
-    color: COLORS.black,
+    color: COLORS.white,
   },
 
   headerSub: {
-    fontSize: 11.5,
-    color: COLORS.secondary,
-    marginTop: 3,
-  },
-
-  headerIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: COLORS.softPink,
-    alignItems: "center",
-    justifyContent: "center",
+    fontSize: 12,
+    color: "rgba(255,255,255,0.85)",
+    marginTop: 2,
   },
 
   /* SEARCH */
 
-  searchSection: {
-    backgroundColor: COLORS.white,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-
   searchBox: {
     flexDirection: "row",
     alignItems: "center",
-    height: 49,
+    height: 48,
     paddingHorizontal: 14,
-    borderRadius: 14,
-    backgroundColor: "#FAFAFA",
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    borderRadius: 12,
+    backgroundColor: COLORS.white,
     gap: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    elevation: 4,
   },
 
   searchInput: {
     flex: 1,
     height: 48,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: "500",
     color: COLORS.black,
     paddingVertical: 0,
@@ -642,12 +591,17 @@ const styles = StyleSheet.create({
 
   clearIcon: {
     width: 28,
-    height: 35,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
   },
 
-  /* LIST */
+  /* BODY */
+
+  body: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
 
   listContent: {
     paddingHorizontal: 16,
@@ -655,187 +609,204 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
 
-  /* CATEGORY INTRO */
+  gridRow: {
+    gap: 10,
+    marginBottom: 10,
+  },
 
-  categoryIntro: {
+  pressed: {
+    opacity: 0.7,
+  },
+
+  /* POPULAR CHIPS */
+
+  popularWrap: {
+    marginBottom: 16,
+  },
+
+  chipRow: {
+    gap: 8,
+    paddingTop: 10,
+    paddingRight: 16,
+  },
+
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+
+  chipText: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: COLORS.black,
+  },
+
+  /* VIEW ALL BANNER */
+
+  allBanner: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: COLORS.white,
-    borderRadius: 17,
-    padding: 15,
+    borderRadius: 14,
+    padding: 12,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    marginBottom: 22,
+    borderColor: COLORS.pink,
+    marginBottom: 20,
   },
 
-  introIcon: {
-    width: 55,
-    height: 55,
-    borderRadius: 16,
-    backgroundColor: COLORS.softPink,
+  allIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: COLORS.pink,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 13,
+    marginRight: 12,
   },
 
-  introContent: {
+  allContent: {
     flex: 1,
   },
 
-  introTitle: {
-    fontSize: 15,
+  allTitle: {
+    fontSize: 14.5,
     fontWeight: "800",
     color: COLORS.black,
   },
 
-  introDescription: {
-    fontSize: 11.5,
+  allSub: {
+    fontSize: 12,
     color: COLORS.secondary,
-    lineHeight: 17,
-    marginTop: 5,
+    marginTop: 2,
   },
 
-  /* SECTION HEADER */
+  allCta: {
+    backgroundColor: COLORS.pink,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 18,
+  },
+
+  allCtaText: {
+    color: COLORS.white,
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+
+  /* SECTION */
 
   sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
     marginBottom: 14,
   },
 
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: "800",
     color: COLORS.black,
   },
 
-  sectionSubtitle: {
-    fontSize: 11.5,
-    color: COLORS.secondary,
-    marginTop: 4,
+  /* GRID TILE */
+
+  tile: {
+    alignItems: "center",
+    backgroundColor: COLORS.white,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 6,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
 
-  resultBadge: {
-    minWidth: 30,
-    height: 30,
-    paddingHorizontal: 8,
-    borderRadius: 10,
-    backgroundColor: COLORS.softPink,
+  tileIcon: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: 10,
   },
 
-  resultBadgeText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: COLORS.pink,
+  tileTitle: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: COLORS.black,
+    textAlign: "center",
+    lineHeight: 16,
+    minHeight: 32,
   },
 
-  /* SUBCATEGORY CARDS */
+  tileCount: {
+    fontSize: 10.5,
+    color: COLORS.secondary,
+    marginTop: 3,
+  },
 
-  subCard: {
+  /* SEARCH ROW */
+
+  row: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: COLORS.white,
-    borderRadius: 15,
-    padding: 13,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 8,
     borderWidth: 1,
     borderColor: COLORS.border,
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.035,
-    shadowRadius: 5,
-    elevation: 2,
   },
 
-  allSubCard: {
-    borderColor: COLORS.pink,
-    backgroundColor: "#FFF9FC",
-  },
-
-  iconWrap: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: COLORS.softPink,
+  rowIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 13,
+    marginRight: 12,
   },
 
-  allIconWrap: {
-    backgroundColor: COLORS.pink,
-  },
-
-  subCardContent: {
+  rowContent: {
     flex: 1,
-    justifyContent: "center",
   },
 
-  subCardTitle: {
+  rowTitle: {
     fontSize: 14,
-    fontWeight: "700",
+    fontWeight: "600",
     color: COLORS.black,
-    marginBottom: 5,
   },
 
-  allSubCardTitle: {
-    color: COLORS.pink,
+  rowTitleMatch: {
     fontWeight: "800",
+    color: COLORS.pink,
   },
 
-  countRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-
-  subCardCount: {
+  rowSub: {
     fontSize: 11.5,
     color: COLORS.secondary,
-    fontWeight: "500",
+    marginTop: 3,
   },
 
-  arrowWrap: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    backgroundColor: "#FAFAFA",
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: 8,
-  },
-
-  allArrowWrap: {
-    backgroundColor: COLORS.softPink,
-  },
-
-  cardPressed: {
-    opacity: 0.75,
-    transform: [{ scale: 0.985 }],
-  },
-
-  /* EMPTY STATE */
+  /* EMPTY */
 
   emptyContainer: {
     alignItems: "center",
-    justifyContent: "center",
     paddingHorizontal: 25,
-    paddingVertical: 50,
+    paddingVertical: 40,
   },
 
   emptyIcon: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: "#F0F0F0",
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "#EDEDF0",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 15,
+    marginBottom: 14,
   },
 
   emptyTitle: {
@@ -852,15 +823,15 @@ const styles = StyleSheet.create({
     marginTop: 7,
   },
 
-  clearSearchBtn: {
+  primaryBtn: {
     backgroundColor: COLORS.pink,
     paddingHorizontal: 22,
-    paddingVertical: 11,
-    borderRadius: 12,
+    paddingVertical: 12,
+    borderRadius: 24,
     marginTop: 18,
   },
 
-  clearSearchText: {
+  primaryBtnText: {
     color: COLORS.white,
     fontSize: 13,
     fontWeight: "700",
@@ -873,13 +844,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 32,
-    gap: 12,
+    gap: 10,
+    backgroundColor: COLORS.background,
   },
 
   notFoundIcon: {
     width: 80,
     height: 80,
-    borderRadius: 25,
+    borderRadius: 40,
     backgroundColor: COLORS.softPink,
     alignItems: "center",
     justifyContent: "center",
@@ -896,19 +868,5 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: COLORS.secondary,
     textAlign: "center",
-  },
-
-  browseAllBtn: {
-    backgroundColor: COLORS.pink,
-    paddingHorizontal: 22,
-    paddingVertical: 12,
-    borderRadius: 13,
-    marginTop: 10,
-  },
-
-  browseAllBtnText: {
-    color: COLORS.white,
-    fontWeight: "700",
-    fontSize: 13,
   },
 });

@@ -1,12 +1,77 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import Business from '../models/Business.js';
 import User from '../models/User.js';
 import { verifyToken, optionalToken } from '../middleware/authMiddleware.js';
 import { MASTER_CATEGORIES, MASTER_PACKAGES } from '../constants/categoriesCatalog.js';
+import { sendStoredMedia } from '../utils/sendStoredMedia.js';
+import { getMediaVersion, isValidBase64Image, normalizeBase64 } from '../utils/mediaValidation.js';
 
 const router = express.Router();
+
+const formatBusinessResponse = (doc, includeImages = false) => {
+  if (!doc) return doc;
+  const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
+  const id = obj._id || obj.id;
+  const imageCount = Array.isArray(obj.images) ? obj.images.length : (obj.imageCount ?? 0);
+  const v = encodeURIComponent(getMediaVersion(obj));
+  const imageUrls = id
+    ? Array.from({ length: imageCount }, (_, idx) => `/api/business/image/${id}/${idx}?v=${v}`)
+    : [];
+  obj.imageCount = imageCount;
+  obj.imageUrls = imageUrls;
+  if (!includeImages) {
+    delete obj.images;
+  }
+  return obj;
+};
+
+const fetchLightweightBusinesses = async (matchQuery, sortStage, { populateOwner = false, includeImages = false } = {}) => {
+  if (includeImages) {
+    let q = Business.find(matchQuery);
+    if (populateOwner) q = q.populate('ownerId', 'name email phone');
+    const docs = await q.sort(sortStage).lean();
+    return docs.map((d) => formatBusinessResponse(d, true));
+  }
+
+  const pipeline = [
+    { $match: matchQuery },
+    { $sort: sortStage },
+    {
+      $addFields: {
+        imageCount: { $size: { $ifNull: ['$images', []] } }
+      }
+    },
+    { $project: { images: 0 } }
+  ];
+
+  if (populateOwner) {
+    pipeline.push(
+      {
+        $lookup: {
+          from: 'users',
+          localField: 'ownerId',
+          foreignField: '_id',
+          pipeline: [{ $project: { name: 1, email: 1, phone: 1 } }],
+          as: '_ownerDoc'
+        }
+      },
+      {
+        $addFields: {
+          ownerId: {
+            $ifNull: [{ $arrayElemAt: ['$_ownerDoc', 0] }, '$ownerId']
+          }
+        }
+      },
+      { $project: { _ownerDoc: 0 } }
+    );
+  }
+
+  const docs = await Business.aggregate(pipeline);
+  return docs.map((d) => formatBusinessResponse(d, false));
+};
 
 // Fast in-memory caches for instant My Business & Admin KYC responses (~2ms)
 const myListingsCache = new Map();
@@ -136,6 +201,24 @@ router.post('/register', optionalToken, async (req, res) => {
       }
     }
 
+    let normalizedImages = [];
+    if (images !== undefined) {
+      if (!Array.isArray(images)) {
+        return res.status(400).json({ message: 'Images must be an array of Base64 image strings.' });
+      }
+      if (images.length > 10) {
+        return res.status(400).json({ message: 'You can upload a maximum of 10 images.' });
+      }
+      for (const img of images) {
+        if (!isValidBase64Image(img)) {
+          return res.status(400).json({
+            message: 'All business photos must be valid Base64 images (PNG, JPG, WEBP, GIF, AVIF).'
+          });
+        }
+      }
+      normalizedImages = images.map(normalizeBase64);
+    }
+
     let ownerId = req.userId;
     let authUser = null;
     let token = null;
@@ -211,7 +294,7 @@ router.post('/register', optionalToken, async (req, res) => {
         closeTime: '09:00 PM'
       },
       paymentMethods: paymentMethods || ['Cash', 'UPI / GPay'],
-      images: Array.isArray(images) ? images : [],
+      images: normalizedImages,
       videoUrl: videoUrl ? videoUrl.trim() : '',
       package: selectedPackage || 'Silver',
       packagePrice: packagePrice || 0,
@@ -227,7 +310,7 @@ router.post('/register', optionalToken, async (req, res) => {
 
     res.status(201).json({
       message: 'Business submitted successfully! Pending admin verification.',
-      business: savedBusiness,
+      business: formatBusinessResponse(savedBusiness),
       token: token || undefined,
       user: authUser ? {
         id: authUser._id,
@@ -243,13 +326,33 @@ router.post('/register', optionalToken, async (req, res) => {
   }
 });
 
+// PUBLIC: GET stored business image binary by ID and zero-based index
+router.get('/image/:id/:index', async (req, res) => {
+  try {
+    const { id, index } = req.params;
+    const idx = Number(index);
+    if (!mongoose.Types.ObjectId.isValid(id) || !Number.isInteger(idx) || idx < 0 || idx > 20) {
+      return res.status(404).end();
+    }
+    const biz = await Business.findById(id, { images: { $slice: [idx, 1] } }).lean();
+    if (!biz || !Array.isArray(biz.images) || !biz.images[0]) {
+      return res.status(404).end();
+    }
+    sendStoredMedia(req, res, biz.images[0], 'image/webp');
+  } catch (err) {
+    console.error('Business image error:', err.message);
+    res.status(404).end();
+  }
+});
+
 // GET USER'S REGISTERED BUSINESSES: GET /api/business/my-listings
 // Supports both token and phone query fallback
 router.get('/my-listings', optionalToken, async (req, res) => {
   try {
+    const includeImages = req.query.includeImages === '1' || req.query.includeImages === 'true';
     let query = {};
-    if (req.userId) {
-      query.ownerId = req.userId;
+    if (req.userId && mongoose.Types.ObjectId.isValid(req.userId)) {
+      query.ownerId = new mongoose.Types.ObjectId(req.userId);
     } else if (req.query.phone) {
       const cleanPhone = String(req.query.phone).trim();
       const user = await User.findOne({ phone: cleanPhone });
@@ -262,13 +365,7 @@ router.get('/my-listings', optionalToken, async (req, res) => {
       return res.status(200).json({ businesses: [] });
     }
 
-    const cacheKey = req.userId ? `u_${req.userId}` : `p_${String(req.query.phone).trim()}`;
-    if (myListingsCache.has(cacheKey)) {
-      return res.status(200).json({ businesses: myListingsCache.get(cacheKey) });
-    }
-
-    const businesses = await Business.find(query).sort({ createdAt: -1 }).lean();
-    myListingsCache.set(cacheKey, businesses);
+    const businesses = await fetchLightweightBusinesses(query, { createdAt: -1 }, { includeImages });
     res.status(200).json({ businesses });
   } catch (error) {
     console.error('Fetch My Businesses Error:', error);
@@ -279,10 +376,6 @@ router.get('/my-listings', optionalToken, async (req, res) => {
 // ADMIN: GET DASHBOARD STATS
 router.get('/admin/stats', verifyToken, async (req, res) => {
   try {
-    if (adminStatsCache) {
-      return res.status(200).json({ stats: adminStatsCache });
-    }
-
     const [pendingCount, activeCount, totalCount, usersCount, paidBusinesses] = await Promise.all([
       Business.countDocuments({ status: 'pending_approval' }),
       Business.countDocuments({ status: 'active' }),
@@ -293,7 +386,7 @@ router.get('/admin/stats', verifyToken, async (req, res) => {
 
     const totalRevenue = paidBusinesses.reduce((acc, curr) => acc + (curr.packagePrice || 0), 0);
 
-    adminStatsCache = {
+    const stats = {
       pendingCount,
       activeCount,
       totalCount,
@@ -301,7 +394,7 @@ router.get('/admin/stats', verifyToken, async (req, res) => {
       totalRevenue
     };
 
-    res.status(200).json({ stats: adminStatsCache });
+    res.status(200).json({ stats });
   } catch (error) {
     console.error('Stats Error:', error);
     res.status(500).json({ message: 'Failed to fetch admin stats' });
@@ -312,19 +405,17 @@ router.get('/admin/stats', verifyToken, async (req, res) => {
 router.get('/admin/all', verifyToken, async (req, res) => {
   try {
     const statusKey = req.query.status || 'all';
-    if (adminListingsCache.has(statusKey)) {
-      return res.status(200).json({ businesses: adminListingsCache.get(statusKey) });
-    }
+    const includeImages = req.query.includeImages === '1' || req.query.includeImages === 'true';
 
     let query = {};
     if (statusKey !== 'all') {
       query.status = statusKey;
     }
-    const businesses = await Business.find(query)
-      .populate('ownerId', 'name email phone')
-      .sort({ createdAt: -1 })
-      .lean();
-    adminListingsCache.set(statusKey, businesses);
+    const businesses = await fetchLightweightBusinesses(
+      query,
+      { createdAt: -1 },
+      { populateOwner: true, includeImages }
+    );
     res.status(200).json({ businesses });
   } catch (error) {
     console.error('Fetch Admin All Error:', error);
@@ -335,15 +426,12 @@ router.get('/admin/all', verifyToken, async (req, res) => {
 // ADMIN: GET ALL PENDING LISTINGS (Waiting for approval)
 router.get('/admin/pending', verifyToken, async (req, res) => {
   try {
-    if (adminListingsCache.has('pending_approval')) {
-      return res.status(200).json({ businesses: adminListingsCache.get('pending_approval') });
-    }
-
-    const pendingListings = await Business.find({ status: 'pending_approval' })
-      .populate('ownerId', 'name email phone')
-      .sort({ createdAt: -1 })
-      .lean();
-    adminListingsCache.set('pending_approval', pendingListings);
+    const includeImages = req.query.includeImages === '1' || req.query.includeImages === 'true';
+    const pendingListings = await fetchLightweightBusinesses(
+      { status: 'pending_approval' },
+      { createdAt: -1 },
+      { populateOwner: true, includeImages }
+    );
     res.status(200).json({ businesses: pendingListings });
   } catch (error) {
     console.error('Fetch Pending Error:', error);
@@ -375,7 +463,7 @@ router.put('/admin/approve/:id', verifyToken, async (req, res) => {
     clearBusinessCache();
     res.status(200).json({
       message: 'Business approved and verified successfully!',
-      business: updated
+      business: formatBusinessResponse(updated)
     });
   } catch (error) {
     console.error('Approve Error:', error);
@@ -404,7 +492,7 @@ router.put('/admin/reject/:id', verifyToken, async (req, res) => {
     }
 
     clearBusinessCache();
-    res.status(200).json({ message: 'Business rejected', business: updated });
+    res.status(200).json({ message: 'Business rejected', business: formatBusinessResponse(updated) });
   } catch (error) {
     console.error('Reject Error:', error);
     res.status(500).json({ message: 'Server error while rejecting business' });
@@ -434,8 +522,12 @@ router.get('/all', async (req, res) => {
       ];
     }
 
-    const businesses = await Business.find(query)
-      .sort({ package: -1, verified: -1, createdAt: -1 });
+    const includeImages = req.query.includeImages === '1' || req.query.includeImages === 'true';
+    const businesses = await fetchLightweightBusinesses(
+      query,
+      { package: -1, verified: -1, createdAt: -1 },
+      { includeImages }
+    );
 
     res.status(200).json({ businesses });
   } catch (error) {

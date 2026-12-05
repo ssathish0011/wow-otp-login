@@ -39,7 +39,7 @@ const TAB_CONFIG: Record<string, TabConfig> = {
 const TAB_PATHS: Record<string, string> = {
   home: "/home",
   businesses: "/businesses",
-  categories: "/categorie",
+  categories: "/categories",
   profile: "/profile",
 
   saved: "/saved",

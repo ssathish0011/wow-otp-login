@@ -16,12 +16,11 @@ interface HeaderBarProps {
 }
 
 // Logo sizing
-const LOGO_HEIGHT = 38;
-
-// Set the actual logo aspect ratio here if needed.
+const LOGO_HEIGHT = 35;
 const LOGO_WIDTH = 140;
+const LOGO_OFFSET_LEFT = -20; // trims empty space inside the logo image
 
-const LOGO_OFFSET_LEFT = -15;
+const TEXT_COLOR = "#171717";
 
 export default function HeaderBar({
   location = "Chennai, Tamil Nadu",
@@ -35,9 +34,7 @@ export default function HeaderBar({
     <View
       style={[
         styles.container,
-        {
-          paddingTop: (safeTop ? insets.top : 0) + 4,
-        },
+        { paddingTop: (safeTop ? insets.top : 0) + 6 },
       ]}
     >
       {/* White header = dark status bar icons (time, wifi, battery) */}
@@ -45,7 +42,7 @@ export default function HeaderBar({
 
       {/* LEFT: Brand */}
       <Pressable
-        style={styles.logoButton}
+        style={({ pressed }) => [styles.logoButton, pressed && styles.pressed]}
         onPress={onBrandPress}
         accessibilityRole="button"
         accessibilityLabel="Go to home"
@@ -57,24 +54,20 @@ export default function HeaderBar({
       <Pressable
         style={({ pressed }) => [
           styles.locationButton,
-          pressed && styles.locationPressed,
+          pressed && styles.pressed,
         ]}
         onPress={onLocationPress}
         accessibilityRole="button"
         accessibilityLabel={`Change location, current ${location}`}
         hitSlop={8}
       >
-        <Ionicons name="location-outline" size={18} color={COLORS.brand} />
+        <Ionicons name="location" size={16} color={COLORS.brand} />
 
         <Text style={styles.locationText} numberOfLines={1} ellipsizeMode="tail">
           {location}
         </Text>
 
-        <Ionicons
-          name="chevron-down"
-          size={16}
-          color={COLORS.text ?? "#111827"}
-        />
+        <Ionicons name="chevron-down" size={15} color={TEXT_COLOR} />
       </Pressable>
     </View>
   );
@@ -85,8 +78,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingLeft: 10,
-    paddingRight: 10,
+    paddingLeft: 16,
+    paddingRight: 16,
     paddingBottom: 0,
     backgroundColor: "#FFFFFF",
     zIndex: 10,
@@ -96,6 +89,7 @@ const styles = StyleSheet.create({
     height: LOGO_HEIGHT,
     justifyContent: "center",
     alignItems: "flex-start",
+    overflow: "hidden",
   },
 
   logo: {
@@ -104,23 +98,29 @@ const styles = StyleSheet.create({
     marginLeft: LOGO_OFFSET_LEFT,
   },
 
+  // Soft pill so the location looks tappable
   locationButton: {
     flexShrink: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
     marginLeft: 10,
-    paddingVertical: 8,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    backgroundColor: "#F7F5F6",
+    borderWidth: 1,
+    borderColor: "#EEE7EA",
   },
 
   locationText: {
     flexShrink: 1,
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "600",
-    color: COLORS.text ?? "#111827",
+    color: TEXT_COLOR,
   },
 
-  locationPressed: {
+  pressed: {
     opacity: 0.65,
   },
 });

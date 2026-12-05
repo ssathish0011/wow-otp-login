@@ -1,7 +1,11 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import Banner from '../models/Banner.js';
+import { sendStoredMedia } from '../utils/sendStoredMedia.js';
+import { isValidBase64Image, normalizeBase64, stripImageAndAttachUrl } from '../utils/mediaValidation.js';
 
 const router = express.Router();
+const IMAGE_ROUTE_PREFIX = '/api/banners/image';
 
 // Fast in-memory cache for instant Home & Admin slider response (~2ms instead of waiting on Atlas)
 let activeBannersCache = null;
@@ -11,14 +15,44 @@ const clearBannerCache = () => {
   adminBannersCache = null;
 };
 
-// GET all active banners for User/Home page (Always fresh & strictly ordered by Admin order)
+const BANNER_LIST_FIELDS = 'link title order status updatedAt createdAt';
+
+const withoutImage = (doc) => stripImageAndAttachUrl(doc, IMAGE_ROUTE_PREFIX);
+
+// GET all active banners for the home page. Repeat visits use memory so a
+// slow Atlas connection cannot stall or crash the API.
 router.get('/', async (req, res) => {
+  if (activeBannersCache) {
+    return res.status(200).json({ success: true, banners: activeBannersCache });
+  }
   try {
-    const banners = await Banner.find({ status: 'active' }).sort({ order: 1, createdAt: -1 }).lean();
+    const raw = await Banner.find({ status: 'active' })
+      .select(BANNER_LIST_FIELDS)
+      .sort({ order: 1, createdAt: -1 })
+      .lean();
+    const banners = raw.map(withoutImage);
+    activeBannersCache = banners;
     res.status(200).json({ success: true, banners });
   } catch (err) {
-    console.error('Fetch banners error:', err);
+    console.error('Fetch banners error:', err.message);
+    if (activeBannersCache) {
+      return res.status(200).json({ success: true, banners: activeBannersCache });
+    }
     res.status(500).json({ success: false, message: 'Server error fetching banners' });
+  }
+});
+
+router.get('/image/:id', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).end();
+    }
+    const banner = await Banner.findById(req.params.id).select('image').lean();
+    if (!banner) return res.status(404).end();
+    sendStoredMedia(req, res, banner.image, 'image/jpeg');
+  } catch (err) {
+    console.error('Banner image error:', err.message);
+    res.status(404).end();
   }
 });
 
@@ -28,11 +62,18 @@ router.get('/admin/all', async (req, res) => {
     if (adminBannersCache) {
       return res.status(200).json({ success: true, banners: adminBannersCache });
     }
-    const banners = await Banner.find().sort({ order: 1, createdAt: -1 }).lean();
+    const raw = await Banner.find()
+      .select(BANNER_LIST_FIELDS)
+      .sort({ order: 1, createdAt: -1 })
+      .lean();
+    const banners = raw.map(withoutImage);
     adminBannersCache = banners;
     res.status(200).json({ success: true, banners });
   } catch (err) {
-    console.error('Admin fetch banners error:', err);
+    console.error('Admin fetch banners error:', err.message);
+    if (adminBannersCache) {
+      return res.status(200).json({ success: true, banners: adminBannersCache });
+    }
     res.status(500).json({ success: false, message: 'Server error fetching admin banners' });
   }
 });
@@ -41,8 +82,11 @@ router.get('/admin/all', async (req, res) => {
 router.post('/admin', async (req, res) => {
   try {
     const { image, link, title, status } = req.body;
-    if (!image) {
-      return res.status(400).json({ success: false, message: 'Image is required' });
+    if (!isValidBase64Image(image)) {
+      return res.status(400).json({
+        success: false,
+        message: 'A valid Base64 image (PNG, JPG, WEBP, GIF, AVIF) is required'
+      });
     }
 
     // Shift existing banners' order down by 1 so the new banner is #1
@@ -50,7 +94,7 @@ router.post('/admin', async (req, res) => {
 
     const count = await Banner.countDocuments();
     const newBanner = new Banner({
-      image,
+      image: normalizeBase64(image),
       link: link || '/',
       title: title || `Banner #${count + 1}`,
       order: 1,
@@ -59,7 +103,7 @@ router.post('/admin', async (req, res) => {
 
     await newBanner.save();
     clearBannerCache();
-    res.status(201).json({ success: true, banner: newBanner, message: 'Banner uploaded successfully' });
+    res.status(201).json({ success: true, banner: withoutImage(newBanner), message: 'Banner uploaded successfully' });
   } catch (err) {
     console.error('Create banner error:', err);
     res.status(500).json({ success: false, message: 'Failed to create banner' });
@@ -78,8 +122,7 @@ router.put('/admin/reorder/bulk', async (req, res) => {
       );
     }
     clearBannerCache();
-    const banners = await Banner.find().sort({ order: 1, createdAt: -1 });
-    res.status(200).json({ success: true, banners, message: 'Order updated' });
+    res.status(200).json({ success: true, message: 'Order updated' });
   } catch (err) {
     console.error('Reorder banners error:', err);
     res.status(500).json({ success: false, message: 'Failed to reorder banners' });
@@ -97,7 +140,15 @@ router.put('/admin/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Banner not found' });
     }
 
-    if (image) banner.image = image;
+    if (image !== undefined && image !== '') {
+      if (!isValidBase64Image(image)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Image must be a valid Base64 image (PNG, JPG, WEBP, GIF, AVIF)'
+        });
+      }
+      banner.image = normalizeBase64(image);
+    }
     if (link !== undefined) banner.link = link;
     if (title !== undefined) banner.title = title;
     if (status !== undefined) banner.status = status;
@@ -105,7 +156,7 @@ router.put('/admin/:id', async (req, res) => {
 
     await banner.save();
     clearBannerCache();
-    res.status(200).json({ success: true, banner, message: 'Banner updated successfully' });
+    res.status(200).json({ success: true, banner: withoutImage(banner), message: 'Banner updated successfully' });
   } catch (err) {
     console.error('Update banner error:', err);
     res.status(500).json({ success: false, message: 'Failed to update banner' });

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   LayoutChangeEvent,
   Pressable,
@@ -15,6 +15,10 @@ import {
   EXTENDED_CATEGORIES,
   POPULAR_CATEGORIES,
 } from "../data/addBusinessData";
+import {
+  fetchBackendCategories,
+  mapToOnboardingCategories,
+} from "@/features/business/services/categoryService";
 
 type IoniconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -120,15 +124,32 @@ export const CategoryStep = React.memo(function CategoryStep({
     setGridWidth(e.nativeEvent.layout.width);
   };
 
+  const [popularCategories, setPopularCategories] = useState(POPULAR_CATEGORIES);
+  const [extendedCategories, setExtendedCategories] = useState(EXTENDED_CATEGORIES);
+
+  useEffect(() => {
+    let isMounted = true;
+    fetchBackendCategories().then((cats) => {
+      if (isMounted && cats.length > 0) {
+        const { popular, extended } = mapToOnboardingCategories(cats);
+        setPopularCategories(popular);
+        setExtendedCategories(extended);
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const displayedCategories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return POPULAR_CATEGORIES;
-    return EXTENDED_CATEGORIES.filter((c) => c.name.toLowerCase().includes(q));
-  }, [searchQuery]);
+    if (!q) return popularCategories;
+    return extendedCategories.filter((c) => c.name.toLowerCase().includes(q));
+  }, [searchQuery, popularCategories, extendedCategories]);
 
   const allCategoryNames = useMemo(
-    () => EXTENDED_CATEGORIES.map((c) => c.name),
-    []
+    () => extendedCategories.map((c) => c.name),
+    [extendedCategories]
   );
 
   const handleToggleCategory = useCallback(

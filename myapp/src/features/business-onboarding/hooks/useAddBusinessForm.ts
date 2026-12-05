@@ -162,11 +162,8 @@ export function useAddBusinessForm() {
       }
 
       if (step === "media") {
-        if (!formData.logoUri) {
-          stepErrors.logoUri = "Please upload a business logo";
-        }
         if (formData.photos.length < 3) {
-          stepErrors.photos = `Please upload at least 3 photos (${formData.photos.length}/3 uploaded)`;
+          stepErrors.photos = `Please upload 3 images (1 Main + 2 Sub images) (${formData.photos.length}/3 uploaded)`;
         }
       }
 

@@ -1,5 +1,3 @@
-
-
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
@@ -24,6 +22,8 @@ import { selectSavedIds, toggleSave } from "@/features/saved/slices/savedSlice";
 import { ALL_BUSINESS_LISTINGS } from "../data/businessListingData";
 import { BusinessListingItem, SortOption } from "../types/business.types";
 import { useLocation } from "@/shared/context/LocationContext";
+import API from "@/_duplicates/api/api";
+import { mapBackendToBusinessListing } from "../utils/businessMapper";
 
 import BusinessCard from "../components/BusinessCard";
 import BusinessCardSkeleton from "../components/BusinessCardSkeleton";
@@ -31,7 +31,6 @@ import EmptyBusinessState from "../components/EmptyBusinessState";
 import FullScreenSearchModal from "../components/FullScreenSearchModal";
 import FilterBottomSheet from "../components/FilterBottomSheet";
 import SortBottomSheet from "../components/SortBottomSheet";
-import BusinessDetailsScreen from "@/_duplicates/BusinessDetailsScreen";
 import EnquiryModal from "../components/EnquiryModal";
 
 const PAGE_SIZE = 6;
@@ -165,8 +164,41 @@ export default function BusinessListingScreen() {
   const [searchModalVisible, setSearchModalVisible] = useState(false);
   const [filterSheetVisible, setFilterSheetVisible] = useState(false);
   const [sortSheetVisible, setSortSheetVisible] = useState(false);
-  const [selectedBusiness, setSelectedBusiness] = useState<BusinessListingItem | null>(null);
   const [enquiryBusiness, setEnquiryBusiness] = useState<BusinessListingItem | null>(null);
+  const [backendListings, setBackendListings] = useState<BusinessListingItem[]>([]);
+
+  // Fetch businesses from backend (Only approved active businesses on public user side)
+  useEffect(() => {
+    let isMounted = true;
+    async function loadBackendBusinesses() {
+      try {
+        const res = await API.get("/business/all");
+        const list = res.data?.businesses || [];
+
+        // Strictly show only active approved businesses to public users
+        const activeListings = list.filter((b: any) => b.status === "active");
+
+        const seen = new Set<string>();
+        const unique: BusinessListingItem[] = [];
+        for (const raw of activeListings) {
+          const id = String(raw._id || raw.id || "");
+          if (id && !seen.has(id)) {
+            seen.add(id);
+            unique.push(mapBackendToBusinessListing(raw));
+          }
+        }
+        if (isMounted) {
+          setBackendListings(unique);
+        }
+      } catch (e) {
+        // Fallback gracefully
+      }
+    }
+    loadBackendBusinesses();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Pagination
   const [pageLimit, setPageLimit] = useState(PAGE_SIZE);
@@ -218,7 +250,11 @@ export default function BusinessListingScreen() {
 
   // Filtered & sorted list
   const filteredBusinesses = useMemo(() => {
-    let list = [...ALL_BUSINESS_LISTINGS];
+    const combined =
+      backendListings.length > 0
+        ? [...backendListings, ...ALL_BUSINESS_LISTINGS]
+        : ALL_BUSINESS_LISTINGS;
+    let list = [...combined];
 
     if (searchQuery.trim().length > 0) {
       const q = searchQuery.toLowerCase().trim();
@@ -276,6 +312,7 @@ export default function BusinessListingScreen() {
     premiumOnly,
     selectedServices,
     sortBy,
+    backendListings,
   ]);
 
   // Whenever the result set changes, start again from page 1 at the top of the list
@@ -519,7 +556,7 @@ export default function BusinessListingScreen() {
           visible={searchModalVisible}
           onClose={() => setSearchModalVisible(false)}
           onSelectSearch={handleSelectFromSearch}
-          onSelectBusiness={(b) => setSelectedBusiness(b)}
+          onSelectBusiness={handlePressCard}
           initialQuery={searchQuery}
         />
 
@@ -559,18 +596,6 @@ export default function BusinessListingScreen() {
           selectedSort={sortBy}
           onApplySort={setSortBy}
           onClose={() => setSortSheetVisible(false)}
-        />
-
-        {/* Business details */}
-        <BusinessDetailsScreen
-          business={selectedBusiness}
-          visible={!!selectedBusiness}
-          onClose={() => setSelectedBusiness(null)}
-          isSaved={selectedBusiness ? savedIds.includes(selectedBusiness.id) : false}
-          onToggleSave={handleToggleSave}
-          onOpenEnquiry={handleOpenEnquiry}
-          similarBusinesses={ALL_BUSINESS_LISTINGS}
-          onSelectSimilar={(b) => setSelectedBusiness(b)}
         />
 
         {/* Enquiry */}

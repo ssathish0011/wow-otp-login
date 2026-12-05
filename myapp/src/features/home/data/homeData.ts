@@ -26,73 +26,6 @@ export const CATEGORIES_DATA: CategoryItem[] = [
   { id: "10", name: "More", iconType: "more", active: false },
 ];
 
-// ======================================
-// EXPLORE CATEGORIES WITH IMAGES
-// ======================================
-
-export const EXPLORE_CATEGORIES_DATA: ExploreCategoryItem[] = [
-  {
-    id: "1",
-    name: "Beauty & Salon",
-    iconName: "flower-outline",
-    imageUrl: "https://images.unsplash.com/photo-1560066984-138dadb4c035?w=500",
-  },
-  {
-    id: "2",
-    name: "Sarees & Fashion",
-    iconName: "shirt-outline",
-    imageUrl: "https://images.unsplash.com/photo-1610030469983-98e550d6193c?w=500",
-  },
-  {
-    id: "3",
-    name: "Jewellery",
-    iconName: "diamond-outline",
-    imageUrl: "https://images.unsplash.com/photo-1611652022419-a9419f74343d?w=500",
-  },
-  {
-    id: "4",
-    name: "Boutique & Tailoring",
-    iconName: "cut-outline",
-    imageUrl: "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=500",
-  },
-  {
-    id: "5",
-    name: "Handmade Crafts",
-    iconName: "color-palette-outline",
-    imageUrl: "https://images.unsplash.com/photo-1452860606245-08befc0ff44b?w=500",
-  },
-  {
-    id: "6",
-    name: "Homemade Food",
-    iconName: "restaurant-outline",
-    imageUrl: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=500",
-  },
-  {
-    id: "7",
-    name: "Health & Wellness",
-    iconName: "fitness-outline",
-    imageUrl: "https://images.unsplash.com/photo-1540555700478-4be289fbecef?w=500",
-  },
-  {
-    id: "8",
-    name: "Home Decor",
-    iconName: "home-outline",
-    imageUrl: "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=500",
-  },
-  {
-    id: "9",
-    name: "Gifts & Hampers",
-    iconName: "gift-outline",
-    imageUrl: "https://images.unsplash.com/photo-1513201099705-a9746e1e201f?w=500",
-  },
-  {
-    id: "10",
-    name: "Bridal & Events",
-    iconName: "calendar-outline",
-    imageUrl: "https://images.unsplash.com/photo-1519741497674-611481863552?w=500",
-  },
-];
-
 
 // ======================================
 // HOME SERVICES & BEAUTY DATA
@@ -216,7 +149,6 @@ export const STORIES_VIDEOS_DATA: VideoStoryItem[] = [
   },
 ];
 
-
 // ======================================
 // TRENDING NOW
 // ======================================
@@ -286,83 +218,4 @@ const IMG_HOME =
 // FEATURED BUSINESSES
 // ======================================
 
-export const FEATURED_BUSINESSES_DATA: BusinessItem[] = [
-  {
-    id: "1",
-    name: "The Pink Brew",
-    category: "Cafe & Bakery",
-    categoryType: "food",
-    rating: 4.8,
-    reviews: "120",
-    reviewsCount: 120,
-    location: "Chennai",
-    image: IMG_CAFE,
-    imageUrl: IMG_CAFE,
-    isSaved: true,
-  },
-  {
-    id: "2",
-    name: "Stitch & Style",
-    category: "Boutique",
-    categoryType: "fashion",
-    rating: 4.7,
-    reviews: "98",
-    reviewsCount: 98,
-    location: "Mumbai",
-    image: IMG_BOUTIQUE,
-    imageUrl: IMG_BOUTIQUE,
-    isSaved: true,
-  },
-  {
-    id: "3",
-    name: "Bloom & Glow",
-    category: "Salon & Spa",
-    categoryType: "beauty",
-    rating: 4.9,
-    reviews: "210",
-    reviewsCount: 210,
-    location: "Bangalore",
-    image: IMG_SALON,
-    imageUrl: IMG_SALON,
-    isSaved: true,
-  },
-  {
-    id: "4",
-    name: "Aura Living",
-    category: "Home & Decor",
-    categoryType: "home",
-    rating: 4.6,
-    reviews: "85",
-    reviewsCount: 85,
-    location: "Hyderabad",
-    image: IMG_HOME,
-    imageUrl: IMG_HOME,
-    isSaved: true,
-  },
-  {
-    id: "5",
-    name: "Glam Studio",
-    category: "Makeup Studio",
-    categoryType: "beauty",
-    rating: 4.5,
-    reviews: "64",
-    reviewsCount: 64,
-    location: "Chennai",
-    image: IMG_SALON,
-    imageUrl: IMG_SALON,
-    isSaved: false,
-  },
-  {
-    id: "6",
-    name: "Urban Threads",
-    category: "Clothing Store",
-    categoryType: "fashion",
-    rating: 4.4,
-    reviews: "73",
-    reviewsCount: 73,
-    location: "Delhi",
-    image: IMG_BOUTIQUE,
-    imageUrl: IMG_BOUTIQUE,
-    isSaved: false,
-  },
-];
+export const FEATURED_BUSINESSES_DATA: BusinessItem[] = [];

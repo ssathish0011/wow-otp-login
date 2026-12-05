@@ -1,4 +1,4 @@
-import React from "react";
+import React, { memo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { WOW_COLORS } from "@/shared/theme/colors";
@@ -29,7 +29,48 @@ const SORT_SHORT: Record<SortOption, string> = {
   nearest: "Nearest",
 };
 
-export default function FilterBar({
+// ======================================
+// CHIP (one pill, same size always)
+// Press effect: light tint only. No scale, no size change.
+// ======================================
+
+const Chip = memo(function Chip({
+  active,
+  outlined,
+  onPress,
+  accessibilityLabel,
+  children,
+}: {
+  active: boolean;
+  outlined?: boolean; // the "Filters" pill has a thicker pink border
+  onPress: () => void;
+  accessibilityLabel?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ selected: active }}
+      style={({ pressed }) => [
+        styles.chip,
+        outlined && styles.chipOutlined,
+        active && styles.chipActive,
+        pressed && (active ? styles.chipActivePressed : styles.chipPressed),
+      ]}
+    >
+      {children}
+    </Pressable>
+  );
+});
+
+// ======================================
+// FILTER BAR
+// ======================================
+
+function FilterBar({
   sortBy,
   onOpenSortSheet,
   minRating,
@@ -45,233 +86,209 @@ export default function FilterBar({
   onOpenFullFilterSheet,
   activeFilterCount,
 }: FilterBarProps) {
+  const filtersActive = activeFilterCount > 0;
+  const sortActive = sortBy !== "recommended";
+  const ratingActive = minRating !== null;
+  const distanceActive = maxDistance !== null;
+
   return (
     <View style={styles.container}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        bounces={false}
+        overScrollMode="never"
         contentContainerStyle={styles.scrollList}
       >
         {/* Full Filters Button */}
-        <Pressable
-          style={[
-            styles.filterPill,
-            activeFilterCount > 0 && styles.filterPillActive,
-          ]}
+        <Chip
+          outlined
+          active={filtersActive}
           onPress={onOpenFullFilterSheet}
-          accessibilityRole="button"
+          accessibilityLabel="Open all filters"
         >
           <Ionicons
             name="options-outline"
-            size={14}
-            color={activeFilterCount > 0 ? WOW_COLORS.white : WOW_COLORS.primaryPink}
+            size={15}
+            color={filtersActive ? WOW_COLORS.white : WOW_COLORS.primaryPink}
           />
           <Text
             style={[
               styles.filterPillText,
-              activeFilterCount > 0 && styles.filterPillTextActive,
+              filtersActive && styles.chipTextActive,
             ]}
           >
-            Filters {activeFilterCount > 0 ? `(${activeFilterCount})` : ""}
+            {filtersActive ? `Filters (${activeFilterCount})` : "Filters"}
           </Text>
-        </Pressable>
+        </Chip>
 
         {/* Sort Pill */}
-        <Pressable
-          style={[styles.chip, sortBy !== "recommended" && styles.chipActive]}
+        <Chip
+          active={sortActive}
           onPress={onOpenSortSheet}
-          accessibilityRole="button"
+          accessibilityLabel={`Sort by ${SORT_SHORT[sortBy]}`}
         >
           <Ionicons
             name="swap-vertical"
-            size={13}
-            color={sortBy !== "recommended" ? WOW_COLORS.white : WOW_COLORS.secondaryText}
+            size={14}
+            color={sortActive ? WOW_COLORS.white : WOW_COLORS.secondaryText}
           />
-          <Text
-            style={[
-              styles.chipText,
-              sortBy !== "recommended" && styles.chipTextActive,
-            ]}
-          >
+          <Text style={[styles.chipText, sortActive && styles.chipTextActive]}>
             Sort: {SORT_SHORT[sortBy]}
           </Text>
           <Ionicons
             name="chevron-down"
-            size={12}
-            color={sortBy !== "recommended" ? WOW_COLORS.white : WOW_COLORS.secondaryText}
+            size={13}
+            color={sortActive ? WOW_COLORS.white : WOW_COLORS.secondaryText}
           />
-        </Pressable>
+        </Chip>
 
         {/* Rating 4.0+ Pill */}
-        <Pressable
-          style={[styles.chip, minRating !== null && styles.chipActive]}
-          onPress={onToggleMinRating}
-          accessibilityRole="button"
-        >
+        <Chip active={ratingActive} onPress={onToggleMinRating}>
           <Ionicons
             name="star"
-            size={12}
-            color={minRating !== null ? WOW_COLORS.white : WOW_COLORS.gold}
+            size={13}
+            color={ratingActive ? WOW_COLORS.white : WOW_COLORS.gold}
           />
-          <Text
-            style={[
-              styles.chipText,
-              minRating !== null && styles.chipTextActive,
-            ]}
-          >
+          <Text style={[styles.chipText, ratingActive && styles.chipTextActive]}>
             4.0+ Star
           </Text>
-        </Pressable>
+        </Chip>
 
         {/* Distance < 3km Pill */}
-        <Pressable
-          style={[styles.chip, maxDistance !== null && styles.chipActive]}
-          onPress={onToggleDistance}
-          accessibilityRole="button"
-        >
+        <Chip active={distanceActive} onPress={onToggleDistance}>
           <Ionicons
             name="navigate-outline"
-            size={12}
-            color={maxDistance !== null ? WOW_COLORS.white : WOW_COLORS.secondaryText}
+            size={13}
+            color={distanceActive ? WOW_COLORS.white : WOW_COLORS.secondaryText}
           />
           <Text
-            style={[
-              styles.chipText,
-              maxDistance !== null && styles.chipTextActive,
-            ]}
+            style={[styles.chipText, distanceActive && styles.chipTextActive]}
           >
             {"< 3 km"}
           </Text>
-        </Pressable>
+        </Chip>
 
         {/* Open Now Pill */}
-        <Pressable
-          style={[styles.chip, openNowOnly && styles.chipActive]}
-          onPress={onToggleOpenNow}
-          accessibilityRole="button"
-        >
+        <Chip active={openNowOnly} onPress={onToggleOpenNow}>
           <View
             style={[
               styles.dot,
-              { backgroundColor: openNowOnly ? WOW_COLORS.white : WOW_COLORS.green },
+              {
+                backgroundColor: openNowOnly
+                  ? WOW_COLORS.white
+                  : WOW_COLORS.green,
+              },
             ]}
           />
-          <Text
-            style={[
-              styles.chipText,
-              openNowOnly && styles.chipTextActive,
-            ]}
-          >
+          <Text style={[styles.chipText, openNowOnly && styles.chipTextActive]}>
             Open Now
           </Text>
-        </Pressable>
+        </Chip>
 
         {/* Verified Pill */}
-        <Pressable
-          style={[styles.chip, verifiedOnly && styles.chipActive]}
-          onPress={onToggleVerified}
-          accessibilityRole="button"
-        >
+        <Chip active={verifiedOnly} onPress={onToggleVerified}>
           <Ionicons
             name="shield-checkmark"
-            size={12}
+            size={13}
             color={verifiedOnly ? WOW_COLORS.white : WOW_COLORS.blue}
           />
-          <Text
-            style={[
-              styles.chipText,
-              verifiedOnly && styles.chipTextActive,
-            ]}
-          >
+          <Text style={[styles.chipText, verifiedOnly && styles.chipTextActive]}>
             Verified
           </Text>
-        </Pressable>
+        </Chip>
 
         {/* Women-Owned Pill */}
-        <Pressable
-          style={[styles.chip, womenOwnedOnly && styles.chipActive]}
-          onPress={onToggleWomenOwned}
-          accessibilityRole="button"
-        >
+        <Chip active={womenOwnedOnly} onPress={onToggleWomenOwned}>
           <Ionicons
             name="woman"
-            size={12}
+            size={13}
             color={womenOwnedOnly ? WOW_COLORS.white : WOW_COLORS.primaryPink}
           />
           <Text
-            style={[
-              styles.chipText,
-              womenOwnedOnly && styles.chipTextActive,
-            ]}
+            style={[styles.chipText, womenOwnedOnly && styles.chipTextActive]}
           >
             Women-Owned
           </Text>
-        </Pressable>
+        </Chip>
       </ScrollView>
     </View>
   );
 }
 
+export default memo(FilterBar);
+
+// ======================================
+// STYLES
+// ======================================
+
 const styles = StyleSheet.create({
   container: {
     backgroundColor: WOW_COLORS.background,
-    paddingVertical: 8,
+    paddingVertical: 10,
   },
+
   scrollList: {
     paddingHorizontal: 16,
     gap: 8,
     alignItems: "center",
   },
-  filterPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: WOW_COLORS.white,
-    borderWidth: 1.5,
-    borderColor: WOW_COLORS.primaryPink,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  filterPillActive: {
-    backgroundColor: WOW_COLORS.primaryPink,
-  },
-  filterPillText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: WOW_COLORS.primaryPink,
-  },
-  filterPillTextActive: {
-    color: WOW_COLORS.white,
-  },
+
+  // Every chip has the same height, so the row looks even
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    justifyContent: "center",
+    gap: 6,
+    height: 36,
+    paddingHorizontal: 13,
+    borderRadius: 18,
     backgroundColor: WOW_COLORS.white,
     borderWidth: 1,
     borderColor: WOW_COLORS.border,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 16,
   },
+
+  // "Filters" pill: thicker pink border
+  chipOutlined: {
+    borderWidth: 1.5,
+    borderColor: WOW_COLORS.primaryPink,
+  },
+
   chipActive: {
     backgroundColor: WOW_COLORS.primaryPink,
     borderColor: WOW_COLORS.primaryPink,
   },
+
+  // Press feedback: color only, size never changes
+  chipPressed: {
+    backgroundColor: "#F6EEF2",
+  },
+
+  chipActivePressed: {
+    opacity: 0.85,
+  },
+
   chipText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: "600",
     color: WOW_COLORS.primaryText,
   },
+
+  filterPillText: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: WOW_COLORS.primaryPink,
+  },
+
   chipTextActive: {
     color: WOW_COLORS.white,
     fontWeight: "700",
   },
+
   dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
   },
 });
-

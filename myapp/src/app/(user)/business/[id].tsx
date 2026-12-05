@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Image,
   Linking,
@@ -21,6 +22,8 @@ import { BusinessListingItem } from "@/features/business/types/business.types";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { selectSavedIds, toggleSave } from "@/features/saved/slices/savedSlice";
 import EnquiryModal from "@/features/business/components/EnquiryModal";
+import API from "@/_duplicates/api/api";
+import { mapBackendToBusinessListing } from "@/features/business/utils/businessMapper";
 
 type DetailTab = "overview" | "services" | "reviews" | "about";
 
@@ -55,11 +58,47 @@ export default function BusinessDetailScreen() {
   const [showNumber, setShowNumber] = useState(false);
   const [userRating, setUserRating] = useState(0);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [fetchedBusiness, setFetchedBusiness] = useState<BusinessListingItem | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!id) return;
+    const local = ALL_BUSINESS_LISTINGS.find((b) => b.id === id);
+    if (local) {
+      setFetchedBusiness(local);
+      return;
+    }
+
+    let isMounted = true;
+    async function loadBusinessDetail() {
+      try {
+        setLoading(true);
+        const res = await API.get("/business/all");
+        const allList = res.data?.businesses || [];
+
+        const match = allList.find(
+          (b: any) => String(b._id || b.id) === String(id) && b.status === "active"
+        );
+        if (match && isMounted) {
+          setFetchedBusiness(mapBackendToBusinessListing(match));
+        }
+      } catch (e) {
+        console.log("Error loading business by id:", e);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    }
+    loadBusinessDetail();
+    return () => {
+      isMounted = false;
+    };
+  }, [id]);
 
   const business: BusinessListingItem | null = useMemo(() => {
+    if (fetchedBusiness) return fetchedBusiness;
     if (!id) return null;
     return ALL_BUSINESS_LISTINGS.find((b) => b.id === id) || null;
-  }, [id]);
+  }, [id, fetchedBusiness]);
 
   const isSaved = business ? savedIds.includes(business.id) : false;
 
@@ -117,6 +156,13 @@ export default function BusinessDetailScreen() {
   };
 
   if (!business) {
+    if (loading) {
+      return (
+        <ScreenWrapper style={{ backgroundColor: JD.white, justifyContent: "center", alignItems: "center" }}>
+          <ActivityIndicator size="large" color={JD.blue} />
+        </ScreenWrapper>
+      );
+    }
     return (
       <ScreenWrapper style={{ backgroundColor: JD.white }}>
         <View style={styles.header}>
@@ -254,7 +300,12 @@ export default function BusinessDetailScreen() {
 
         {/* MAIN INFO */}
         <View style={styles.mainInfoCard}>
-          <Text style={styles.businessName}>{business.name}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <Text style={styles.businessName}>{business.name}</Text>
+            {business.isVerified && (
+              <Ionicons name="checkmark-circle" size={20} color={JD.blue} style={{ marginLeft: 6 }} />
+            )}
+          </View>
 
           <View style={styles.badgesRow}>
             {business.isVerified && (
@@ -704,7 +755,11 @@ const styles = StyleSheet.create({
   mosaicSmall: { flex: 1, borderRadius: 12, overflow: "hidden" },
   mosaicImg: { width: "100%", height: "100%" },
   moreOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: "rgba(0,0,0,0.55)",
     alignItems: "center",
     justifyContent: "center",

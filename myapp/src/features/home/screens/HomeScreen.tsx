@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Animated,
   Platform,
@@ -13,9 +13,7 @@ import { COLORS } from "@/shared/theme/colors";
 
 import {
   BEAUTY_WELLNESS_DATA,
-  EXPLORE_CATEGORIES_DATA,
   HOME_SERVICES_DATA,
-  POPULAR_CATEGORIES_DATA,
   STORIES_VIDEOS_DATA,
   TRENDING_NOW_DATA,
 } from "@/features/home/data/homeData";
@@ -24,14 +22,20 @@ import { BUSINESS_CATEGORIES } from "@/features/business/data/businessListingDat
 import HeaderBar from "@/shared/components/HeaderBar";
 import SearchBar from "@/shared/components/SearchBar";
 import HeroBanner from "@/features/home/components/HeroBanner";
-import ExploreCategories from "@/features/home/components/ExploreCategories";
+import MoreCategoriesShowcaseSection from "@/features/home/components/MoreCategories";
+import Categories from "@/features/home/components/Categories";
 import ServiceShowcaseSection from "@/features/home/components/ServiceShowcaseSection";
 import PromoteBusinessBanner from "@/features/home/components/PromoteBusinessBanner";
-import PopularCategories from "@/features/home/components/PopularCategories";
 import StoriesAndVideos from "@/features/home/components/StoriesAndVideos";
+import HomeVideoAdd from "@/features/home/components/VideoAdd";
 import ProductsPromoBanner from "@/features/home/components/ProductsPromoBanner";
-import TrendingNowSection from "@/features/home/components/TrendingNowSection";
+import TrendingNowSection from "@/features/home/components/ExploreCategories";
 import HomeAddSection from "../components/HomeAddSection";
+import HomeSkeleton from "../components/HomeSkeleton";
+import {
+  fetchHomeContent,
+  type HomeContent,
+} from "../services/homeContentService";
 
 import LocationBottomSheet from "@/features/business/components/LocationBottomSheet";
 import { useLocation } from "@/shared/context/LocationContext";
@@ -55,8 +59,23 @@ export function HomeScreen() {
 
   const { unreadCount } = useNotifications();
 
+  const [content, setContent] = useState<HomeContent | null>(null);
+
+  // Keep the full-page skeleton up until every backend-driven section is ready.
+  useEffect(() => {
+    let isMounted = true;
+
+    fetchHomeContent().then((data) => {
+      if (isMounted) setContent(data);
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   // Scroll-linked header animation
-  const scrollY = useRef(new Animated.Value(0)).current;
+  const scrollY = useMemo(() => new Animated.Value(0), []);
 
   const headerTranslateY = useMemo(() => {
     const clampedScroll = scrollY.interpolate({
@@ -110,8 +129,9 @@ export function HomeScreen() {
       <Animated.ScrollView
         style={styles.scroll}
         contentContainerStyle={{
-          paddingTop: topOffset,
-          paddingBottom: 110 + insets.bottom,
+          paddingTop: topOffset + 8,
+          paddingBottom: 90 + insets.bottom,
+          gap: 18,
         }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -122,79 +142,94 @@ export function HomeScreen() {
           { useNativeDriver: Platform.OS !== "web" }
         )}
       >
-        {/* 1. Hero / Advertisement Banner */}
-        <HeroBanner onExplorePress={() => router.push("/businesses")} />
+        {content === null ? (
+          <HomeSkeleton />
+        ) : (
+          <>
+            {/* 1. Hero / Advertisement Banner */}
+            <HeroBanner
+              slides={content.banners}
+              onBannerPress={() => router.push("/businesses")}
+            />
 
-        {/* 2. Explore Categories (Horizontal categories with View All) */}
-        <ExploreCategories
-          categories={EXPLORE_CATEGORIES_DATA}
-          onSelectCategory={(cat) => {
-            handleCategoryPress(cat.name.replace("\n", " "));
-          }}
-          onViewAll={() => router.push("/categories")}
-        />
+            {/* 2. Explore Categories (Horizontal categories with View All) */}
+            <Categories
+              categories={content.categories}
+              onSelectCategory={(cat) => {
+                router.push({
+                  pathname: "/businesses",
+                  params: { category: cat.name.replace("\n", " ") },
+                });
+              }}
+              onViewAll={() => router.push("/categories")}
+            />
 
-        {/* 3. Home Services Section */}
-        <ServiceShowcaseSection
-          iconName="home-outline"
-          title="Home Services"
-          items={HOME_SERVICES_DATA}
-          onSeeAll={() =>
-            router.push({
-              pathname: "/businesses",
-              params: { category: "Home & Interiors" },
-            })
-          }
-          onSelectItem={() =>
-            router.push({
-              pathname: "/businesses",
-              params: { category: "Home & Interiors" },
-            })
-          }
-        />
 
-        {/* 4. Beauty & Wellness Section */}
-        <ServiceShowcaseSection
-          title="Beauty & Wellness"
-          items={BEAUTY_WELLNESS_DATA}
-          onSeeAll={() => handleCategoryPress("Beauty & Wellness")}
-          onSelectItem={() => handleCategoryPress("Beauty & Wellness")}
-        />
+            <View style={{ paddingTop: 0 }}>
+              <HomeAddSection ads={content.ads} />
+            </View>
 
-        {/* 5. Promote Your Business Banner */}
-        <PromoteBusinessBanner
-          onAdvertisePress={() => router.push("/add-business" as any)}
-        />
+            {/* 9. Trending Now Section */}
+            <TrendingNowSection
+              items={TRENDING_NOW_DATA}
+              onViewMore={() => router.push("/categories")}
+              onSelectItem={(item) => {
+                // Tapping a business in Trending Now leads to Business detail
+                const bizId = item.id ? `biz-${item.id}` : "biz-1";
+                router.push(`/business/${bizId}` as any);
+              }}
+            />
 
-        {/* 6. Popular Categories (2x4 Pills Grid) */}
-        {/* <PopularCategories
-          categories={POPULAR_CATEGORIES_DATA}
-          onSelectCategory={(item) => handleCategoryPress(item.name)}
-        /> */}
 
-        {/* 7. WOW Stories & Videos */}
-        <StoriesAndVideos
-          stories={STORIES_VIDEOS_DATA}
-          onSeeAll={() => router.push("/categories")}
-        />
+            {/* 7b. WOW Video Slider (active videos from the backend) */}
+            <HomeVideoAdd
+              videos={content.videos}
+              onSeeAll={() => router.push("/categories")}
+            />
 
-        {/* 8. Products Promo Card */}
-        <ProductsPromoBanner
-          onShopPress={() => router.push("/businesses")}
-        />
 
-        {/* 9. Trending Now Section */}
-        <TrendingNowSection
-          items={TRENDING_NOW_DATA}
-          onViewMore={() => router.push("/categories")}
-          onSelectItem={(item) => {
-            // Tapping a business in Trending Now leads to Business detail
-            const bizId = item.id ? `biz-${item.id}` : "biz-1";
-            router.push(`/business/${bizId}` as any);
-          }}
-        />
+            {/* 9b. More Categories Showcase (2x2 left grid + right slider) */}
+            <MoreCategoriesShowcaseSection
+              onSelectItem={(item) =>
+                router.push({
+                  pathname: "/businesses",
+                  params: { category: item.title },
+                })
+              }
+              onPressExplore={() => router.push("/categories")}
+            />
 
-        <HomeAddSection />
+
+            {/* 4. Beauty & Wellness Section */}
+            <ServiceShowcaseSection
+              title="Beauty & Wellness"
+              items={BEAUTY_WELLNESS_DATA}
+              onSeeAll={() => handleCategoryPress("Beauty & Wellness")}
+              onSelectItem={() => handleCategoryPress("Beauty & Wellness")}
+            />
+
+
+            {/* 5. Promote Your Business Banner */}
+            {/* <PromoteBusinessBanner
+              onAdvertisePress={() => router.push("/add-business" as any)}
+            /> */}
+
+
+            {/* 7. WOW Stories & Videos */}
+            {/* <StoriesAndVideos
+              stories={STORIES_VIDEOS_DATA}
+              onSeeAll={() => router.push("/categories")}
+            /> */}
+
+            {/* 8. Products Promo Card */}
+            <ProductsPromoBanner
+              onShopPress={() => router.push("/businesses")}
+            />
+
+
+          </>
+        )}
+
       </Animated.ScrollView>
 
       {/* Floating Topbar (HeaderBar + SearchBar) */}
@@ -215,10 +250,8 @@ export function HomeScreen() {
 
         <View style={styles.stickySearch}>
           <SearchBar
-            value=""
             placeholder='Search "Salon", "Catering", "Tailoring"...'
-            onChangeText={() => { }}
-            onSubmit={() => router.push("/search")}
+            onSearchPress={() => router.push("/search")}
             onVoicePress={() => router.push("/search")}
             onFavoritePress={() => router.push("/saved")}
             onNotificationPress={() => router.push("/notifications")}

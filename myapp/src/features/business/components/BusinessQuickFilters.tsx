@@ -1,4 +1,3 @@
-
 import React, { memo } from "react";
 import {
   Pressable,
@@ -33,13 +32,15 @@ const PINK = WOW_COLORS?.primaryPink ?? "#D91B68";
 
 const C = {
   primary: PINK,
-  primaryLight: "#FCEAF2",
-  primaryBorder: "#F3C5D8",
-  text: "#242832",
-  muted: "#7A818D",
-  border: "#E6E8ED",
+  primaryLight: "#FDF0F5", // selected chip background
+  primaryLightPressed: "#F9DDE9",
+  primaryBorder: "#E58BB1", // selected chip border
+  text: "#2B2F36",
+  muted: "#6B7280",
+  border: "#D9DCE1", // normal chip border
   white: "#FFFFFF",
-  background: "#F7F8FA",
+  pressedGrey: "#F1F2F5",
+  divider: "#E3E5EA",
   blue: "#2878CF",
   amber: "#D99416",
   green: "#21965C",
@@ -60,6 +61,65 @@ const CHIPS: {
     { id: "premium", label: "Premium", icon: "ribbon", tint: C.purple },
   ];
 
+// ======================================
+// QUICK CHIP  (Justdial style)
+// normal   : white, thin grey border, dark text
+// selected : light pink background, pink border, pink text + tick
+// press    : only the background color changes (no scale / no size change)
+// ======================================
+
+const QuickChip = memo(function QuickChip({
+  id,
+  label,
+  icon,
+  tint,
+  selected,
+  onSelect,
+}: {
+  id: QuickFilterId;
+  label: string;
+  icon?: IonName;
+  tint?: string;
+  selected: boolean;
+  onSelect: (id: QuickFilterId) => void;
+}) {
+  return (
+    <Pressable
+      onPress={() => onSelect(id)}
+      hitSlop={4}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={label}
+      style={({ pressed }) => [
+        styles.chip,
+        selected && styles.chipSelected,
+        pressed && (selected ? styles.chipSelectedPressed : styles.chipPressed),
+      ]}
+    >
+      {icon && (
+        <Ionicons
+          name={icon}
+          size={15}
+          color={selected ? C.primary : tint || C.primary}
+        />
+      )}
+
+      <Text
+        style={[styles.chipText, selected && styles.chipTextSelected]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+
+      {selected && <Ionicons name="checkmark" size={14} color={C.primary} />}
+    </Pressable>
+  );
+});
+
+// ======================================
+// MAIN
+// ======================================
+
 function BusinessQuickFilters({
   activeQuickFilter,
   onSelectQuickFilter,
@@ -77,10 +137,13 @@ function BusinessQuickFilters({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
+        bounces={false}
+        overScrollMode="never"
       >
-        {/* ALL FILTERS */}
+        {/* FILTERS */}
         <Pressable
           onPress={onOpenFilterSheet}
+          hitSlop={4}
           accessibilityRole="button"
           accessibilityLabel={
             hasFilters
@@ -88,18 +151,23 @@ function BusinessQuickFilters({
               : "Open all filters"
           }
           style={({ pressed }) => [
-            styles.actionChip,
-            hasFilters && styles.filterActive,
-            pressed && styles.pressed,
+            styles.chip,
+            hasFilters && styles.chipSelected,
+            pressed &&
+            (hasFilters ? styles.chipSelectedPressed : styles.chipPressed),
           ]}
         >
           <Ionicons
             name="options-outline"
             size={16}
-            color={C.primary}
+            color={hasFilters ? C.primary : C.text}
           />
 
-          <Text style={styles.filterText}>Filters</Text>
+          <Text
+            style={[styles.chipText, hasFilters && styles.chipTextSelected]}
+          >
+            Filters
+          </Text>
 
           {hasFilters && (
             <View style={styles.countBadge}>
@@ -111,80 +179,36 @@ function BusinessQuickFilters({
         {/* SORT */}
         <Pressable
           onPress={onOpenSortSheet}
+          hitSlop={4}
           accessibilityRole="button"
           accessibilityLabel={`Sort by ${currentSortLabel}`}
           style={({ pressed }) => [
-            styles.actionChip,
+            styles.chip,
             styles.sortChip,
-            pressed && styles.pressed,
+            pressed && styles.chipPressed,
           ]}
         >
-          <Ionicons
-            name="swap-vertical"
-            size={16}
-            color={C.text}
-          />
-
-          <Text
-            style={styles.sortText}
-            numberOfLines={1}
-          >
+          <Text style={styles.chipText} numberOfLines={1} ellipsizeMode="tail">
             {currentSortLabel}
           </Text>
 
-          <Ionicons
-            name="chevron-down"
-            size={13}
-            color={C.muted}
-          />
+          <Ionicons name="chevron-down" size={15} color={C.muted} />
         </Pressable>
 
         <View style={styles.divider} />
 
         {/* QUICK FILTERS */}
-        {CHIPS.map((chip) => {
-          const selected = activeQuickFilter === chip.id;
-
-          return (
-            <Pressable
-              key={chip.id}
-              onPress={() => onSelectQuickFilter(chip.id)}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-              accessibilityLabel={chip.label}
-              style={({ pressed }) => [
-                styles.quickChip,
-                selected && styles.quickChipSelected,
-                pressed && styles.pressed,
-              ]}
-            >
-              {chip.icon && (
-                <Ionicons
-                  name={chip.icon}
-                  size={14}
-                  color={selected ? C.white : chip.tint || C.primary}
-                />
-              )}
-
-              <Text
-                style={[
-                  styles.quickChipText,
-                  selected && styles.quickChipTextSelected,
-                ]}
-              >
-                {chip.label}
-              </Text>
-
-              {selected && (
-                <Ionicons
-                  name="checkmark"
-                  size={13}
-                  color={C.white}
-                />
-              )}
-            </Pressable>
-          );
-        })}
+        {CHIPS.map((chip) => (
+          <QuickChip
+            key={chip.id}
+            id={chip.id}
+            label={chip.label}
+            icon={chip.icon}
+            tint={chip.tint}
+            selected={activeQuickFilter === chip.id}
+            onSelect={onSelectQuickFilter}
+          />
+        ))}
       </ScrollView>
     </View>
   );
@@ -195,51 +219,60 @@ export default memo(BusinessQuickFilters);
 const styles = StyleSheet.create({
   container: {
     backgroundColor: C.white,
-    paddingVertical: 11,
+    paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: "#ECEEF2",
-    elevation: 2,
-    shadowColor: "#172033",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.035,
-    shadowRadius: 5,
   },
 
   scrollContent: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 14,
-    gap: 9,
+    gap: 8,
   },
 
-  pressed: {
-    opacity: 0.78,
-    transform: [{ scale: 0.97 }],
-  },
-
-  // Filters and Sort buttons
-  actionChip: {
-    height: 36,
+  // One chip style for every chip (Filters, Sort, quick filters)
+  chip: {
+    height: 34,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
     paddingHorizontal: 12,
-    borderRadius: 9,
+    borderRadius: 8,
     backgroundColor: C.white,
     borderWidth: 1,
     borderColor: C.border,
   },
 
-  filterActive: {
+  // Selected: light pink background, pink border
+  chipSelected: {
     backgroundColor: C.primaryLight,
     borderColor: C.primaryBorder,
   },
 
-  filterText: {
+  // Press feedback: color only, size never changes
+  chipPressed: {
+    backgroundColor: C.pressedGrey,
+  },
+
+  chipSelectedPressed: {
+    backgroundColor: C.primaryLightPressed,
+  },
+
+  chipText: {
+    color: C.text,
+    fontSize: 13,
+    fontWeight: "500",
+  },
+
+  chipTextSelected: {
     color: C.primary,
-    fontSize: 12.5,
-    fontWeight: "700",
+    fontWeight: "600",
+  },
+
+  sortChip: {
+    maxWidth: 150,
   },
 
   countBadge: {
@@ -258,56 +291,10 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
 
-  sortChip: {
-    maxWidth: 135,
-  },
-
-  sortText: {
-    maxWidth: 85,
-    color: C.text,
-    fontSize: 12.5,
-    fontWeight: "600",
-  },
-
   divider: {
     width: 1,
-    height: 23,
-    backgroundColor: C.border,
+    height: 22,
+    backgroundColor: C.divider,
     marginHorizontal: 2,
-  },
-
-  // Justdial-inspired quick filter pills
-  quickChip: {
-    height: 36,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingHorizontal: 13,
-    borderRadius: 9,
-    backgroundColor: C.white,
-    borderWidth: 1,
-    borderColor: "#DFE3E9",
-  },
-
-  quickChipSelected: {
-    backgroundColor: C.primary,
-    borderColor: C.primary,
-    elevation: 2,
-    shadowColor: C.primary,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.18,
-    shadowRadius: 4,
-  },
-
-  quickChipText: {
-    color: "#424954",
-    fontSize: 12.5,
-    fontWeight: "600",
-  },
-
-  quickChipTextSelected: {
-    color: C.white,
-    fontWeight: "700",
   },
 });

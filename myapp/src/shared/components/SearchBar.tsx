@@ -1,18 +1,19 @@
-// Simple, clean search row in the Justdial style: white box with a thin border,
-// search icon, mic on the right, and plain heart / bell icons beside it.
+// Clean search row: tap the bar (or mic) to open the search page,
+// plus plain heart / bell icons beside it.
 // Used by: features/home/screens/HomeScreen.tsx
 
-import React, { useRef, useState } from "react";
+import React from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { COLORS } from "@/shared/theme/colors";
 
 interface SearchBarProps {
-  value: string;
-  onChangeText: (text: string) => void;
+  value?: string;
+  onChangeText?: (text: string) => void; // kept so existing usage still compiles
   placeholder?: string;
-  onSubmit?: (text: string) => void; // keyboard "search" key
-  onVoicePress?: () => void;
+  onSubmit?: (text: string) => void; // kept so existing usage still compiles
+  onSearchPress?: () => void; // tap on the bar opens the search page
+  onVoicePress?: () => void; // mic tap (falls back to onSearchPress)
   onFavoritePress?: () => void;
   onNotificationPress?: () => void;
   showNotificationDot?: boolean;
@@ -21,80 +22,60 @@ interface SearchBarProps {
 }
 
 const UI = {
-  text: "#111827",
-  muted: "#6B7280",
-  placeholder: "#8A8F98",
-  border: "#D9DDE3",
-  divider: "#E5E7EB",
+  text: "#171717",
+  muted: "#77717A",
+  placeholder: "#A49AA1",
+  divider: "#EEE7EA",
+  idleBg: "#F7F5F6",
   alert: "#E53935", // notification badge
   white: "#FFFFFF",
 };
 
 export default function SearchBar({
-  value,
-  onChangeText,
+  value = "",
   placeholder = 'Search "Salon"',
-  onSubmit,
+  onSearchPress,
   onVoicePress,
   onFavoritePress,
   onNotificationPress,
   showNotificationDot = true,
   notificationCount,
 }: SearchBarProps) {
-  const inputRef = useRef<TextInput>(null);
-  const [focused, setFocused] = useState(false);
-
   const hasCount = typeof notificationCount === "number" && notificationCount > 0;
-  const countLabel = hasCount ? (notificationCount! > 9 ? "9+" : String(notificationCount)) : "";
-
-  const handleClear = () => {
-    onChangeText("");
-    inputRef.current?.focus();
-  };
+  const countLabel = hasCount
+    ? notificationCount! > 9
+      ? "9+"
+      : String(notificationCount)
+    : "";
 
   return (
     <View style={styles.container}>
-      {/* Search box */}
+      {/* Search box: tap anywhere opens the search page */}
       <Pressable
-        style={[styles.searchBox, focused && styles.searchBoxFocused]}
-        onPress={() => inputRef.current?.focus()}
-        accessible={false}
+        style={({ pressed }) => [styles.searchBox, pressed && styles.boxPressed]}
+        onPress={onSearchPress}
+        accessibilityRole="search"
+        accessibilityLabel="Open search"
       >
-        <Ionicons name="search" size={20} color={focused ? COLORS.brand : UI.muted} />
+        <Ionicons name="search" size={20} color={UI.muted} />
 
-        <TextInput
-          ref={inputRef}
-          style={styles.input}
-          placeholder={placeholder}
-          placeholderTextColor={UI.placeholder}
-          selectionColor={COLORS.brand}
-          value={value}
-          onChangeText={onChangeText}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onSubmitEditing={() => onSubmit?.(value.trim())}
-          returnKeyType="search"
-          autoCorrect={false}
-          autoCapitalize="none"
-          accessibilityLabel="Search"
-        />
-
-        {value.length > 0 ? (
-          <Pressable
-            onPress={handleClear}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Clear search"
-          >
-            <Ionicons name="close-circle" size={18} color={UI.placeholder} />
-          </Pressable>
-        ) : null}
+        {/* Read-only: the tap goes to the Pressable, so the keyboard never opens here */}
+        <View style={styles.inputWrap} pointerEvents="none">
+          <TextInput
+            style={styles.input}
+            placeholder={placeholder}
+            placeholderTextColor={UI.placeholder}
+            value={value}
+            editable={false}
+            underlineColorAndroid="transparent"
+          />
+        </View>
 
         {/* Mic: plain brand icon after a thin divider */}
         <View style={styles.divider} />
         <Pressable
-          onPress={onVoicePress}
-          hitSlop={8}
+          onPress={onVoicePress ?? onSearchPress}
+          hitSlop={10}
           style={({ pressed }) => pressed && styles.pressed}
           accessibilityRole="button"
           accessibilityLabel="Voice search"
@@ -120,7 +101,9 @@ export default function SearchBar({
         hitSlop={6}
         style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel={hasCount ? `Notifications, ${notificationCount} new` : "Notifications"}
+        accessibilityLabel={
+          hasCount ? `Notifications, ${notificationCount} new` : "Notifications"
+        }
       >
         <Ionicons name="notifications-outline" size={25} color={UI.text} />
         {hasCount ? (
@@ -139,59 +122,68 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingLeft: 14,
+    gap: 2,
+    paddingLeft: 16,
     paddingRight: 8,
-    paddingVertical: 10,
+    paddingBottom: 10,
+    marginTop: 15,
     backgroundColor: UI.white,
   },
+
   searchBox: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    height: 48,
+    height: 50,
     paddingHorizontal: 14,
-    backgroundColor: UI.white,
-    borderRadius: 10,
+    marginRight: 4,
+    backgroundColor: UI.idleBg,
+    borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: UI.border,
-    // soft lift, like the Justdial search bar
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    borderColor: UI.idleBg,
   },
-  searchBoxFocused: {
-    borderColor: COLORS.brand,
+
+  boxPressed: {
+    opacity: 0.85,
   },
-  input: {
+
+  inputWrap: {
     flex: 1,
     height: "100%",
+    justifyContent: "center",
+  },
+
+  input: {
+    height: "100%",
     minWidth: 0,
-    fontSize: 16,
+    fontSize: 15,
+    fontWeight: "500",
     color: UI.text,
     paddingVertical: 0,
   },
+
   divider: {
     width: 1,
     height: 22,
     backgroundColor: UI.divider,
   },
+
   iconBtn: {
     width: 42,
     height: 44,
     alignItems: "center",
     justifyContent: "center",
   },
+
   pressed: {
     opacity: 0.6,
   },
+
   badgeDot: {
     position: "absolute",
-    top: 8,
-    right: 9,
+    top: 9,
+    right: 10,
     width: 9,
     height: 9,
     borderRadius: 5,
@@ -199,10 +191,11 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: UI.white,
   },
+
   countBadge: {
     position: "absolute",
     top: 4,
-    right: 2,
+    right: 3,
     minWidth: 18,
     height: 18,
     paddingHorizontal: 4,
@@ -213,6 +206,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+
   countText: {
     fontSize: 9.5,
     fontWeight: "800",

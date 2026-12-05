@@ -1,31 +1,13 @@
 import { CategoryItem, ListingPlanOption, StepConfig, AddBusinessStep } from "../types/addBusiness.types";
+import {
+  MASTER_BACKEND_CATEGORIES,
+  mapToOnboardingCategories,
+} from "@/features/business/services/categoryService";
 
-export const POPULAR_CATEGORIES: CategoryItem[] = [
-  { id: "fashion", name: "Fashion", icon: "shirt-outline", popular: true },
-  { id: "beauty", name: "Beauty & Spa", icon: "sparkles-outline", popular: true },
-  { id: "salons", name: "Salons", icon: "cut-outline", popular: true },
-  { id: "textiles", name: "Textiles", icon: "color-palette-outline", popular: true },
-  { id: "jewellery", name: "Jewellery", icon: "diamond-outline", popular: true },
-  { id: "food", name: "Food & Beverages", icon: "restaurant-outline", popular: true },
-  { id: "home-decor", name: "Home Decor", icon: "bed-outline", popular: true },
-  { id: "events", name: "Event Management", icon: "calendar-outline", popular: true },
-];
+const initialCategories = mapToOnboardingCategories(MASTER_BACKEND_CATEGORIES);
 
-export const EXTENDED_CATEGORIES: CategoryItem[] = [
-  ...POPULAR_CATEGORIES,
-  { id: "bakeries", name: "Bakeries & Cakes", icon: "nutrition-outline" },
-  { id: "boutiques", name: "Boutiques & Tailoring", icon: "pencil-outline" },
-  { id: "catering", name: "Catering Services", icon: "fast-food-outline" },
-  { id: "childcare", name: "Childcare & Daycare", icon: "happy-outline" },
-  { id: "fitness", name: "Fitness & Yoga", icon: "fitness-outline" },
-  { id: "handicrafts", name: "Handicrafts & Gifts", icon: "gift-outline" },
-  { id: "healthcare", name: "Healthcare & Wellness", icon: "medkit-outline" },
-  { id: "makeup", name: "Mehndi & Makeup Art", icon: "brush-outline" },
-  { id: "photography", name: "Photography & Studios", icon: "camera-outline" },
-  { id: "tuition", name: "Tuition & Coaching", icon: "school-outline" },
-  { id: "interiors", name: "Interior Design", icon: "home-outline" },
-  { id: "cleaning", name: "Home & Cleaning Services", icon: "water-outline" },
-];
+export const POPULAR_CATEGORIES: CategoryItem[] = initialCategories.popular;
+export const EXTENDED_CATEGORIES: CategoryItem[] = initialCategories.extended;
 
 export const TAMIL_NADU_CITIES: string[] = [
   "Chennai",

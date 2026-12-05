@@ -52,6 +52,8 @@ export interface BusinessCategory {
   id: string;
   name: string;
   iconName: IoniconName;
+  image?: string;
+  path?: string;
   subcategories: string[];
 }
 

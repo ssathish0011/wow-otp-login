@@ -11,14 +11,8 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
-
-// Local images (put the files in assets/top-add/)
-// If your "@/" alias points to the project root, use "@/assets/top-add/..."
-// Otherwise use a relative path like "../../../assets/top-add/add-1.png"
-import add1 from "@/../assets/top-add/add-1.webp";
-import add2 from "@/../assets/top-add/add-2.webp";
-import add3 from "@/../assets/top-add/add-3.webp";
-
+import API from "@/_duplicates/api/api";
+import { resolveMediaUrl } from "@/shared/config/config";
 
 /* >>> CHANGE THIS to your business listing route <<<
  * Examples: "/businesses", "/listing", "/(tabs)/businesses"
@@ -27,33 +21,29 @@ const LISTING_ROUTE = "/businesses";
 
 export interface BannerSlide {
   id: string;
-  image: ImageSourcePropType; // local require/import OR { uri: "https://..." }
+  image: ImageSourcePropType; // { uri: "https://..." }
+  link?: string;
 }
 
-// ======================================
-// BANNER SLIDES (image only)
-// ======================================
-
-const BANNER_SLIDES: BannerSlide[] = [
-  { id: "1", image: add1 },
-  { id: "2", image: add2 },
-  { id: "3", image: add3 },
-];
-
 const BRAND = "#D1006C";
-const SIDE_PADDING = 0;
+const SIDE_PADDING = 5;
 
 // Banner settings
 const AUTO_SLIDE_DELAY = 5000;
 const MANUAL_RESUME_DELAY = 1200;
-const SLIDE_ASPECT_RATIO = 2;
+const SLIDE_ASPECT_RATIO = 2.8;
 
 interface HeroBannerProps {
   // Optional: override the default navigation to the listing page
   onBannerPress?: (slide: BannerSlide) => void;
+  // Optional: already-loaded banners (the home screen fetches them up front)
+  slides?: BannerSlide[];
 }
 
-export default function HeroBanner({ onBannerPress }: HeroBannerProps) {
+export default function HeroBanner({
+  onBannerPress,
+  slides: propSlides,
+}: HeroBannerProps) {
   const router = useRouter();
   const { width: screenWidth } = useWindowDimensions();
 
@@ -64,8 +54,48 @@ export default function HeroBanner({ onBannerPress }: HeroBannerProps) {
   const indexRef = useRef(0);
   const resumeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Start empty: only backend banners are ever shown
+  const [fetchedSlides, setFetchedSlides] = useState<BannerSlide[]>([]);
+  const slides = propSlides ?? fetchedSlides;
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+
+  // Fetch active banners from backend unless the parent already supplied them
+  useEffect(() => {
+    if (propSlides !== undefined) return;
+
+    let isMounted = true;
+    async function loadBanners() {
+      try {
+        const res = await API.get("/banners");
+        const rawBanners = res.data?.banners;
+        if (isMounted && Array.isArray(rawBanners)) {
+          const mapped: BannerSlide[] = rawBanners
+            .map((b: any, idx: number) => ({
+              id: String(b._id || b.id || idx),
+              uri: resolveMediaUrl(b?.image) || "",
+              link: b.link,
+            }))
+            .filter((b) => b.uri.length > 0)
+            .map((b) => ({
+              id: b.id,
+              image: { uri: b.uri },
+              link: b.link,
+            }));
+
+          indexRef.current = 0;
+          setActiveIndex(0);
+          setFetchedSlides(mapped);
+        }
+      } catch (err) {
+        console.warn("Failed to fetch home banners:", err);
+      }
+    }
+    loadBanners();
+    return () => {
+      isMounted = false;
+    };
+  }, [propSlides]);
 
   const clearResumeTimer = () => {
     if (resumeTimer.current) {
@@ -76,10 +106,10 @@ export default function HeroBanner({ onBannerPress }: HeroBannerProps) {
 
   // Autoplay
   useEffect(() => {
-    if (paused || BANNER_SLIDES.length < 2) return;
+    if (paused || slides.length < 2) return;
 
     const timer = setInterval(() => {
-      const nextIndex = (indexRef.current + 1) % BANNER_SLIDES.length;
+      const nextIndex = (indexRef.current + 1) % slides.length;
 
       listRef.current?.scrollToOffset({
         offset: nextIndex * slideWidth,
@@ -88,17 +118,17 @@ export default function HeroBanner({ onBannerPress }: HeroBannerProps) {
     }, AUTO_SLIDE_DELAY);
 
     return () => clearInterval(timer);
-  }, [paused, slideWidth]);
+  }, [paused, slideWidth, slides.length]);
 
   // Update active slide
   const updateActiveIndex = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (!slideWidth) return;
+    if (!slideWidth || slides.length === 0) return;
 
     const offset = e.nativeEvent.contentOffset.x;
 
     const index = Math.max(
       0,
-      Math.min(BANNER_SLIDES.length - 1, Math.round(offset / slideWidth))
+      Math.min(slides.length - 1, Math.round(offset / slideWidth))
     );
 
     if (index !== indexRef.current) {
@@ -144,12 +174,15 @@ export default function HeroBanner({ onBannerPress }: HeroBannerProps) {
     </Pressable>
   );
 
+  // Nothing from the backend yet (or no banners) -> render nothing
+  if (slides.length === 0) return null;
+
   return (
     <View style={styles.container}>
       <View style={styles.frame}>
         <FlatList
           ref={listRef}
-          data={BANNER_SLIDES}
+          data={slides}
           horizontal
           pagingEnabled
           renderItem={renderSlide}
@@ -181,9 +214,9 @@ export default function HeroBanner({ onBannerPress }: HeroBannerProps) {
         />
 
         {/* Pagination dots */}
-        {BANNER_SLIDES.length > 1 && (
+        {slides.length > 1 && (
           <View style={styles.pagination} pointerEvents="none">
-            {BANNER_SLIDES.map((slide, index) => (
+            {slides.map((slide, index) => (
               <View
                 key={slide.id}
                 style={[styles.dot, index === activeIndex && styles.activeDot]}
@@ -205,7 +238,7 @@ const styles = StyleSheet.create({
 
   frame: {
     width: "100%",
-    borderRadius: 0,
+    borderRadius: 20,
     overflow: "hidden",
     backgroundColor: "#FCE7EF",
 
